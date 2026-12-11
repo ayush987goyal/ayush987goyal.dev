@@ -325,6 +325,20 @@
   color: var(--accent);
 }
 
+.prose-article a:has(> code) {
+  text-decoration: none;
+}
+
+.prose-article a:has(> code) code {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--bg));
+  transition: border-color 150ms ease, color 150ms ease;
+}
+
+.prose-article a:has(> code):hover code {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
 .prose-article ul,
 .prose-article ol {
   padding-left: 1.35rem;

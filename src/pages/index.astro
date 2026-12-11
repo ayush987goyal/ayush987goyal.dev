@@ -1669,10 +1669,13 @@ const caseStudiesById = Object.fromEntries(
       caseLinks.innerHTML = '';
       cs.links.forEach((lnk) => {
         const a = document.createElement('a');
+        const isInternal = lnk.url.startsWith('/');
         a.href = lnk.url;
-        a.target = '_blank';
-        a.rel = 'noopener';
-        a.textContent = `${lnk.label} ↗`;
+        if (!isInternal) {
+          a.target = '_blank';
+          a.rel = 'noopener';
+        }
+        a.textContent = `${lnk.label} ${isInternal ? '→' : '↗'}`;
         caseLinks.appendChild(a);
       });
     }
