@@ -448,13 +448,13 @@ const caseStudiesById = Object.fromEntries(
   .oneday .rail {
     position: fixed;
     left: 24px;
-    top: 52%;
+    top: 50%;
     transform: translateY(-50%);
     z-index: 10;
     display: flex;
     flex-direction: column;
     gap: 8px;
-    width: 126px;
+    width: 142px;
   }
 
   .oneday .rail .now {
@@ -466,25 +466,32 @@ const caseStudiesById = Object.fromEntries(
   .oneday .rail .lbl {
     font: 11.5px/1.4 var(--font-mono);
     color: var(--faint);
+    white-space: nowrap;
   }
 
   .oneday .rail .rail-tip {
-    min-height: 3.1em;
+    position: absolute;
+    top: calc(100% + 10px);
+    left: 0;
+    width: 152px;
+    white-space: normal;
     word-break: break-word;
+    pointer-events: none;
   }
 
   .oneday .hist {
     display: flex;
     flex-direction: column;
-    gap: 1px;
-    margin-top: 4px;
+    gap: 0;
+    margin-top: 2px;
   }
 
   .oneday .hist .hbar {
     display: flex;
     align-items: center;
     gap: 6px;
-    height: 11px;
+    width: 100%;
+    height: 13px;
     padding: 0;
     border: 0;
     background: transparent;
@@ -496,6 +503,7 @@ const caseStudiesById = Object.fromEntries(
 
   .oneday .hist .hr-lbl {
     width: 16px;
+    flex-shrink: 0;
     position: relative;
   }
 
@@ -1564,11 +1572,15 @@ const caseStudiesById = Object.fromEntries(
   }
   markRealBengaluruHour();
 
+  const histEl = document.getElementById('hist');
+  histEl?.addEventListener('pointerleave', () => setTip(null));
+  histEl?.addEventListener('focusout', (e) => {
+    if (!histEl.contains(e.relatedTarget)) setTip(null);
+  });
+
   histBtns.forEach((btn) => {
     btn.addEventListener('pointerenter', () => setTip(btn.dataset.tip));
     btn.addEventListener('focus', () => setTip(btn.dataset.tip));
-    btn.addEventListener('pointerleave', () => setTip(null));
-    btn.addEventListener('blur', () => setTip(null));
     btn.addEventListener('click', () => {
       const clickedH = Number(btn.dataset.h);
       const targetH = clickedH === 0 ? 23.75 : clickedH;
