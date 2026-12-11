@@ -151,6 +151,10 @@ export const WORK_CARDS: WorkCard[] = [
       ],
       links: [
         {
+          label: 'Essay: Designing AWS CDK constructs',
+          url: '/writing/aws-cdk-constructs-that-hold-up',
+        },
+        {
           label: '46 Merged AWS CDK PRs',
           url: 'https://github.com/aws/aws-cdk/pulls?q=is%3Apr+author%3Aayush987goyal+is%3Amerged',
         },

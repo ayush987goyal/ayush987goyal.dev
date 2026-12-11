@@ -1,0 +1,95 @@
+---
+title: "Designing AWS CDK constructs that hold up in production"
+description: "Six practical rules from 46 merged PRs in aws/aws-cdk and modernizing two Construct Hub packages to CDK v2, non-root EFS mounts, Secrets Manager injection, and npm OIDC Trusted Publishing."
+publishedAt: 2026-12-11T16:45:00Z
+draft: false
+tags: ["aws-cdk", "iac", "cloud", "open-source"]
+---
+
+Over the years I’ve shipped 46 merged PRs to [`aws/aws-cdk`](https://github.com/aws/aws-cdk/pulls?q=is%3Apr+author%3Aayush987goyal+is%3Amerged)—from Lambda Function URLs (`#19817`) and API Gateway v2 WebSockets (`#13031`) to CloudFront Response Headers Policies (`#17359`) and Route 53 cross-account DNS delegations (`#12680`)—and published two reusable Construct Hub libraries: [`verdaccio-service-construct`](https://constructs.dev/packages/verdaccio-service-construct) and [`umami-analytics-construct`](https://constructs.dev/packages/umami-analytics-construct).
+
+Recently I went back and modernized both published constructs from AWS CDK v1 to CDK v2 (`v2.0.0`), fixing real consumer bugs and stripping out years of security and runtime drift along the way. Looking at my own old CDK code next to what actually holds up in production made a handful of construct-design rules obvious.
+
+## 1. Accept interfaces, never concrete classes—and fail at synth time
+
+Early constructs often ask for concrete types like `ec2.Vpc` or `route53.HostedZone`. That works in a standalone demo stack and immediately breaks for real teams using `ec2.Vpc.fromLookup()`, shared networking accounts, or cross-stack imports.
+
+Always accept interfaces (`ec2.IVpc`, `route53.IHostedZone`, `acm.ICertificate`, `secretsmanager.ISecret`) on your props, and validate interdependent options right inside the constructor so misconfigurations fail in milliseconds during `cdk synth` rather than eight minutes into a CloudFormation rollback:
+
+```ts
+if (Boolean(props.customHostedZone) !== Boolean(props.customHostedZoneCertificate)) {
+  throw new Error(
+    'Both customHostedZone and customHostedZoneCertificate must be provided together to configure TLS and a custom domain.',
+  );
+}
+```
+
+Good L2 and L3 constructs assume the caller already owns half the infrastructure.
+
+## 2. Never mutate files inside your construct’s asset directory during synth
+
+A subtle trap when packaging Docker-backed constructs: generating a config file by writing into `path.join(__dirname, 'assets', 'config.yaml')` during `cdk synth`.
+
+That works locally in your own repo and quietly fails everywhere else—inside read-only `node_modules/`, across parallel builds, or when a single CDK app instantiates two copies of your construct with different configs.
+
+In `verdaccio-service-construct` v2, `lib/assets/` stays completely immutable. The construct serializes `props.verdaccioConfig` to YAML in memory, base64-encodes it, and passes it via Docker build args:
+
+```ts
+const configYaml = YAML.stringify(props.verdaccioConfig);
+const configBase64 = Buffer.from(configYaml, 'utf8').toString('base64');
+
+image: ecs.ContainerImage.fromAsset(path.join(__dirname, 'assets'), {
+  buildArgs: {
+    VERDACCIO_CONFIG_BASE64: configBase64,
+  },
+}),
+```
+
+Inside the `Dockerfile`, a single `RUN` step decodes `VERDACCIO_CONFIG_BASE64` into `/verdaccio/conf/config.yaml` as the non-root user. Every synth stays deterministic and side-effect free—and bundling `lib/assets` cleanly in `.projenrc.js` ensures `jsii-pacmak` ships the assets with the published npm tarball.
+
+## 3. Non-root Fargate + EFS takes four pieces, not one
+
+One of the classic issues on `verdaccio-service-construct` (`#687`) was Fargate tasks failing on startup with EFS `access denied` once Verdaccio moved to running as non-root `USER 10001` (`GID 65533`). Mounting the root of an EFS volume directly into a non-root container fails permissions checks—and ECS can also race ahead of EFS mount target provisioning.
+
+Making Fargate + EFS reliable takes four explicit pieces working together:
+
+1. **Encrypted EFS with strict SG ingress + IAM grant:** restrict NFS (`2049`) strictly to the Fargate service security group via `fileSystem.connections.allowDefaultPortFrom(fargateService.service)` and call `fileSystem.grantReadWrite(taskRole)`.
+2. **An EFS `AccessPoint` pinned to the container’s POSIX UID/GID:**
+   ```ts
+   this.verdaccioEfsFileSystem.addAccessPoint('VerdaccioEfsAccessPoint', {
+     path: '/verdaccio/storage',
+     createAcl: { ownerUid: '10001', ownerGid: '65533', permissions: '0750' },
+     posixUser: { uid: '10001', gid: '65533' },
+   });
+   ```
+3. **TLS in transit + IAM authorization on the volume:** set `transitEncryption: 'ENABLED'`, `authorizationConfig: { accessPointId, iam: 'ENABLED' }`, and pin Fargate platform `VERSION1_4`.
+4. **Explicit mount-target ordering:** call `service.node.addDependency(fileSystem.mountTargetsAvailable)` so ECS waits until mount targets are ready before launching the first task.
+
+## 4. Keep composed connection strings out of plaintext task environments
+
+RDS generates credentials as a JSON secret (`username`, `password`), whereas apps like Umami expect a single PostgreSQL `DATABASE_URL` URI. The tempting shortcut is interpolating fields directly into `taskImageOptions.environment`—which bakes credentials into plaintext ECS task definitions.
+
+Two small details in `umami-analytics-construct` v2 keep it clean:
+
+- **Strip URI-reserved characters at generation time** (`excludeCharacters: '"@/\\:?#%[]&=+ \''`) on `rds.Credentials.fromGeneratedSecret(...)` so a random `@` or `#` in a generated password never silently breaks `postgresql://user:pass@host/db`.
+- **Compose `DATABASE_URL` into a Secrets Manager secret** and inject both `DATABASE_URL` and an auto-generated 64-character `APP_SECRET` via `taskImageOptions.secrets` (`ecs.Secret.fromSecretsManager(...)`), keeping plaintext credentials out of task definitions entirely.
+
+## 5. Default to least privilege—and delete obsolete scaffolding
+
+The biggest security wins in both v2 rewrites came from deleting overly permissive shortcuts and dead glue code:
+
+- Removed `0–65535` (`0.0.0.0/0`) and `allowDefaultPortFromAnyIpv4()` security group rules in favor of strict SG-to-SG connections and CloudFront `REDIRECT_TO_HTTPS`.
+- Made `BastionHostLinux` opt-in (`enableBastion: false` by default) and placed it in private subnets for SSM Session Manager instead of paying for—and exposing—an always-on jump box.
+- Deleted an entire EOL `nodejs12.x` `SchemaCreator` Lambda and hand-maintained `schema.sql` from `umami-analytics-construct` because modern Umami runs Prisma migrations automatically on container startup.
+
+Constructs age well when you remove moving parts as upstream software matures, not when you keep patching around legacy workarounds.
+
+## 6. Version breaking migrations honestly and drop long-lived npm tokens
+
+Both packages had lived on `0.0.x` releases under `projen` (`0.0.680` and `0.0.823`). Migrating from CDK v1 to `aws-cdk-lib` v2 with stricter security defaults is a real breaking change—setting `majorVersion: 2` in `.projenrc.js` ensures `projen release` jumps cleanly to **`2.0.0`** instead of silently breaking existing `0.0.x` consumers.
+
+Finally, switching both repositories to `npmTrustedPublishing: true` on Node `24.x` GitHub Actions workflows eliminates long-lived `NPM_TOKEN` repository secrets entirely in favor of short-lived OIDC provenance tokens verified directly by npm.
+
+---
+
+Both modernized v2 constructs—and their `aws-cdk-lib/assertions` unit test suites—are open source on GitHub: [`verdaccio-service-construct`](https://github.com/ayush987goyal/verdaccio-service-construct) and [`umami-analytics-construct`](https://github.com/ayush987goyal/umami-analytics-construct).
