@@ -1,12 +1,16 @@
 ---
+import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
+import SiteHeader from '../components/SiteHeader.astro';
+import SiteFooter from '../components/SiteFooter.astro';
+import CommandPalette from '../components/CommandPalette.astro';
 import { LIVE_APPS, PROFILE, PUBLISHED_WRITING } from '../data/profile';
 import {
-  AFTER_HOURS_PCT,
-  APP_SHOTS,
+  COMMIT_BY_HOUR_REPOS,
   COMMIT_HOURS,
   COMMIT_TOTAL,
   COMPETITIONS,
+  OFF_CLOCK_PCT,
   PATH,
   SCORECARDS,
   WORK_CARDS,
@@ -14,18 +18,72 @@ import {
 import { getWcaProfile } from '../lib/wca';
 
 const wca = await getWcaProfile(PROFILE.wcaId);
+const localPosts = (await getCollection('writing', ({ data }) => !data.draft)).sort(
+  (a, b) => b.data.publishedAt.valueOf() - a.data.publishedAt.valueOf()
+);
+
 const ev = (id: string) => wca.events.find((e) => e.id === id);
 const pb333 = ev('333');
+const pbFm = ev('333fm');
+const pbBld = ev('333bf');
+const pb444 = ev('444');
+
 const records = [
-  { color: 'var(--G)', big: pb333?.single ?? '10.86s', label: '3×3 single', small: `avg ${pb333?.average ?? '14.26s'}` },
-  { color: 'var(--B)', big: (ev('333fm')?.single ?? '38 moves').replace(' moves', ''), label: 'Fewest moves', small: 'Delhi Open ’14' },
-  { color: 'var(--R)', big: ev('333bf')?.single ?? '2:24.70', label: '3×3 Blindfolded', small: 'IIT Roorkee Open ’14' },
-  { color: 'var(--Y)', big: ev('444')?.single ?? '41.91s', label: '4×4 single', small: 'Cerulean ’17 · silver' },
+  {
+    color: 'var(--G)',
+    big: pb333?.single ?? '10.86s',
+    label: '3×3 single',
+    small: `avg ${pb333?.average ?? '14.26s'}`,
+  },
+  {
+    color: 'var(--B)',
+    big: (pbFm?.single ?? '38 moves').replace(' moves', ''),
+    label: 'Fewest moves',
+    small: pbFm?.singleCountryRank ? `NR #${pbFm.singleCountryRank} India · Delhi ’14` : 'Delhi Open ’14',
+  },
+  {
+    color: 'var(--R)',
+    big: pbBld?.single ?? '2:24.70',
+    label: '3×3 Blindfolded',
+    small: pbBld?.singleCountryRank ? `NR #${pbBld.singleCountryRank} India · IITR ’14` : 'IIT Roorkee Open ’14',
+  },
+  {
+    color: 'var(--Y)',
+    big: pb444?.single ?? '41.91s',
+    label: '4×4 single',
+    small: pb444?.singleCountryRank ? `NR #${pb444.singleCountryRank} India · Cerulean ’17` : 'Cerulean ’17 · silver',
+  },
 ];
+
 const medals = wca.medals;
-const histMax = Math.max(...COMMIT_HOURS);
-const hist = COMMIT_HOURS.map((n, h) => ({ h, n })).filter(({ h }) => h >= 8);
+const histOrder = [...Array.from({ length: 16 }, (_, i) => i + 8), 0];
+const hist = histOrder.map((h) => ({
+  h,
+  n: COMMIT_HOURS[h] ?? 0,
+  repos: COMMIT_BY_HOUR_REPOS[String(h)] ?? [],
+}));
+const histMax = Math.max(...hist.map((x) => x.n), 1);
 const pad = (h: number) => String(h).padStart(2, '0');
+
+const shortRepoLabel = (name: string) =>
+  name
+    .replace('-score-calculator', '')
+    .replace('-score-taker', '')
+    .replace('-service-construct', '')
+    .replace('-analytics-construct', '')
+    .replace('-app', '');
+
+const caseStudiesById = Object.fromEntries(
+  WORK_CARDS.map((c) => [
+    c.id,
+    {
+      big: c.big,
+      title: c.title,
+      meta: c.meta,
+      ...c.caseStudy,
+    },
+  ])
+);
 ---
 
 <BaseLayout bodyClass="oneday">
@@ -35,33 +93,34 @@ const pad = (h: number) => String(h).padStart(2, '0');
     <div class="moon" id="moon"></div>
   </div>
 
-  <aside class="rail" aria-hidden="true">
+  <SiteHeader active="home" showScrollClock={true} />
+
+  <aside class="rail" aria-label="Day timeline and side-project commit hours">
     <div class="now" id="railNow">09:00</div>
-    <div class="lbl" id="railLbl">IST · scroll to move the clock</div>
-    <div class="hist" id="hist">
-      {hist.map(({ h, n }) => (
-        <div data-h={h}>
-          <span>{pad(h)}</span>
-          <b style={`width:${4 + (n / histMax) * 70}px`} />
-        </div>
-      ))}
+    <div class="lbl" id="railLbl">IST · at work</div>
+    <div class="hist" id="hist" role="group" aria-label="Side-project commits by IST hour">
+      {hist.map(({ h, n, repos }) => {
+        const repoList = repos.slice(0, 3).map(shortRepoLabel).join(', ');
+        const tip = n > 0 ? `${pad(h)}:00 · ${n} commit${n === 1 ? '' : 's'}${repoList ? ` · ${repoList}` : ''}` : `${pad(h)}:00 · 0 commits`;
+        return (
+          <button
+            type="button"
+            class="hbar"
+            data-h={h}
+            data-n={n}
+            data-tip={tip}
+            aria-label={`${tip}. Jump to this time of day`}
+          >
+            <span class="hr-lbl">{pad(h)}</span>
+            <b style={`width:${n > 0 ? 5 + (n / histMax) * 66 : 3}px`} />
+          </button>
+        );
+      })}
     </div>
-    <div class="lbl">my side-project<br />commits by hour</div>
+    <div class="lbl rail-tip" id="railTip">{COMMIT_TOTAL} side-project<br />commits by IST hour</div>
   </aside>
-  <div class="pill" aria-hidden="true"><i></i><span id="pillNow">09:00</span></div>
 
-  <div class="w">
-    <header class="top">
-      <a class="name" href="/"><img src="/avatar.webp" alt="" width="30" height="30" />{PROFILE.name}</a>
-      <nav class="links" aria-label="Primary">
-        <a href="#work">Work</a>
-        <a href="#cubing">Cubing</a>
-        <a href="#builds">Builds</a>
-        <a href="/writing">Writing</a>
-        <a href={PROFILE.links.github} rel="noopener">GitHub</a>
-      </nav>
-    </header>
-
+  <div class="site-w">
     <main id="main-content">
       <section data-h="9" id="top" class="first">
         <div class="stamp"><b>09:00</b> Bengaluru</div>
@@ -76,19 +135,38 @@ const pad = (h: number) => String(h).padStart(2, '0');
       <section data-h="10.5" id="work">
         <div class="stamp"><b>10:30</b> At work</div>
         <h2>I build production AI and the platforms other engineers build it on.</h2>
-        <p class="lede">Seven years at Amazon as a cross-team tech lead on Bedrock, Q Business and Rekognition. Now at Google.</p>
+        <p class="lede">
+          Seven years at Amazon &amp; AWS as a cross-team tech lead across 10–25 engineers on Bedrock, Q Business,
+          Rekognition, and Pharmacy. Now Staff SWE at Google.
+        </p>
+
         <div class="grid2">
-          {WORK_CARDS.map((c) => {
-            const Tag = c.url ? 'a' : 'div';
-            return (
-              <Tag class="card" href={c.url} rel={c.url ? 'noopener' : undefined}>
-                <div class="big">{c.big}</div>
-                <h3>{c.title}</h3>
-                <p>{c.body}</p>
-                <div class="meta">{c.meta}</div>
-              </Tag>
-            );
-          })}
+          {WORK_CARDS.map((c) => (
+            <button
+              type="button"
+              class="card"
+              data-case={c.id}
+              aria-haspopup="dialog"
+              aria-controls="caseDialog"
+            >
+              <div class="big">{c.big}</div>
+              <h3>{c.title}</h3>
+              <p>{c.body}</p>
+              <div class="meta-row">
+                <span class="meta">{c.meta}</span>
+                <span class="card-cta" aria-hidden="true">Details →</span>
+              </div>
+            </button>
+          ))}
+        </div>
+
+        <div class="oss-strip" aria-label="Direct open-source links">
+          <span class="oss-lbl">Public proof</span>
+          <a href={PROFILE.links.awsMlBlog} target="_blank" rel="noopener">AWS ML Blog ↗</a>
+          <a href={PROFILE.links.awsCdkPrs} target="_blank" rel="noopener">46 AWS CDK PRs ↗</a>
+          <a href={PROFILE.links.verdaccioConstruct} target="_blank" rel="noopener">verdaccio-service-construct ↗</a>
+          <a href={PROFILE.links.umamiConstruct} target="_blank" rel="noopener">umami-analytics-construct ↗</a>
+          <a href={PROFILE.links.awsMcpPrs} target="_blank" rel="noopener">awslabs/mcp PRs ↗</a>
         </div>
       </section>
 
@@ -98,8 +176,24 @@ const pad = (h: number) => String(h).padStart(2, '0');
           {PATH.map((r) => (
             <div class="row"><span>{r.when}</span><b>{r.where}</b><em>{r.what}</em></div>
           ))}
+          {localPosts.map((post) => (
+            <a class="row" href={`/writing/${post.id}`}>
+              <span>
+                {post.data.publishedAt.toLocaleDateString('en-US', {
+                  month: 'short',
+                  year: 'numeric',
+                })}
+              </span>
+              <b>{post.data.title} →</b>
+              <em>Essay</em>
+            </a>
+          ))}
           {PUBLISHED_WRITING.map((w) => (
-            <a class="row" href={w.url} rel="noopener"><span>{w.date}</span><b>{w.title.split(' (')[0]} ↗</b><em>{w.venue}</em></a>
+            <a class="row" href={w.url} target="_blank" rel="noopener">
+              <span>{w.date}</span>
+              <b>{w.title.split(' (')[0]} ↗</b>
+              <em>{w.venue}</em>
+            </a>
           ))}
           <a class="row" href="/writing"><span>more</span><b>All writing →</b><em>/writing</em></a>
         </div>
@@ -109,15 +203,21 @@ const pad = (h: number) => String(h).padStart(2, '0');
         <div class="stamp"><b>18:15</b> Logging off</div>
         <h2>The laptop closes.<br />The <em>cube</em> comes out.</h2>
         <p class="lede">
-          {AFTER_HOURS_PCT}% of my {COMMIT_TOTAL} side-project commits land before 9am or after 6pm. Everything below is what
-          happens in those hours.
+          {OFF_CLOCK_PCT}% of my {COMMIT_TOTAL} side-project commits land before 9am, after 6pm, or on weekends.
+          Everything below is what happens in those hours.
         </p>
       </section>
 
       <section data-h="20.5" id="cubing">
-        <div class="stamp"><b>20:30</b> Speedcubing · <a href={PROFILE.links.wca} rel="noopener">WCA {PROFILE.wcaId} ↗</a></div>
+        <div class="stamp">
+          <b>20:30</b> Speedcubing · <a href={PROFILE.links.wca} target="_blank" rel="noopener">WCA {PROFILE.wcaId} ↗</a>
+        </div>
         <div class="intro">
-          <div class="cards" role="img" aria-label="Two of my WCA scorecards: 3×3 Blindfolded 2:24.70 silver at IIT Roorkee Open 2014, and 4×4 41.91 silver at Cerulean 2017">
+          <div
+            class="cards"
+            role="img"
+            aria-label="Two of my WCA scorecards: 3×3 Blindfolded 2:24.70 silver at IIT Roorkee Open 2014, and 4×4 41.91 silver at Cerulean 2017"
+          >
             {SCORECARDS.map((sc, i) => (
               <div class:list={['sc', i === 0 ? 'back' : 'front']} aria-hidden="true">
                 <div class="hd">{sc.comp}</div>
@@ -127,7 +227,10 @@ const pad = (h: number) => String(h).padStart(2, '0');
                     <tr class:list={[{ pb: j === sc.best }]}><td>{j + 1}</td><td>attempt</td><td>{a}</td></tr>
                   ))}
                 </table>
-                <div class="ft"><span set:html={sc.foot.replace(/([\d.]+)/, '<b>$1</b>')} /><span>place <b>{sc.place}</b></span></div>
+                <div class="ft">
+                  <span set:html={sc.foot.replace(/([\d.]+)/, '<b>$1</b>')} />
+                  <span>place <b>{sc.place}</b></span>
+                </div>
                 <div class="stamp2">SILVER</div>
               </div>
             ))}
@@ -139,8 +242,9 @@ const pad = (h: number) => String(h).padStart(2, '0');
               won five medals at IIT Roorkee Open.
             </p>
             <p>
-              The slow, thinky events are still my favourite. These are two real scorecards: a 2:24.70 blindfolded silver,
-              and the 41.91 that’s still my 4×4 best.
+              The slow, thinky events are still my favourite—currently #{pbFm?.singleCountryRank ?? 185} in India for
+              Fewest Moves and #{pbBld?.singleCountryRank ?? 203} for 3×3 Blindfolded. These are two real scorecards: my
+              2:24.70 blindfolded silver, and the 41.91 that’s still my 4×4 best.
             </p>
           </div>
         </div>
@@ -149,27 +253,48 @@ const pad = (h: number) => String(h).padStart(2, '0');
             <div class="rec" style={`--c:${r.color}`}><b>{r.big}</b><span>{r.label}</span><small>{r.small}</small></div>
           ))}
         </div>
-        <div class="strip">
+        <div class="strip" role="group" aria-label="WCA competition medal timeline 2014 to 2017">
           {COMPETITIONS.map((c) => (
             <div class="col" title={`${c.name} · ${c.city}`}>
               <div class="yr">{c.short}<br />{c.year}</div>
               <div class="pip"></div>
               {c.medals.length ? (
-                c.medals.map(([k, t]) => <span class:list={['m', k]} tabindex="0" data-t={t} aria-label={`${c.name}: ${t}`} />)
+                c.medals.map(([k, t]) => (
+                  <button
+                    type="button"
+                    class:list={['m', k]}
+                    data-comp={c.name}
+                    data-t={t}
+                    aria-label={`${c.name}: ${t}`}
+                  />
+                ))
               ) : (
                 <span class="none" aria-label={`${c.name}: no medal`} />
               )}
             </div>
           ))}
         </div>
-        <div class="stripnote">
-          Every competition, 2014–2017 · {medals.total} medals ({medals.silver} silver, {medals.bronze} bronze) · hover a medal
+        <div class="stripnote" id="medalReadout" aria-live="polite">
+          Every competition, 2014–2017 · {medals.total} medals ({medals.silver} silver, {medals.bronze} bronze) · select a medal to inspect
         </div>
         <details class="all">
-          <summary>All {wca.events.length} personal bests</summary>
+          <summary>All {wca.events.length} personal bests (with India National Ranks)</summary>
           <table class="pbt">
-            <tr><th>Event</th><th>Single</th><th>Average</th></tr>
-            {wca.events.map((e) => <tr><td>{e.name}</td><td>{e.single}</td><td>{e.average}</td></tr>)}
+            <thead>
+              <tr><th>Event</th><th>Single</th><th>Average</th><th>India NR</th></tr>
+            </thead>
+            <tbody>
+              {wca.events.map((e) => (
+                <tr>
+                  <td>{e.name}</td>
+                  <td>{e.single}</td>
+                  <td>{e.average}</td>
+                  <td class="nr-cell">
+                    {Number.isFinite(e.bestCountryRank) ? `#${e.bestCountryRank}` : '—'}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
           </table>
         </details>
       </section>
@@ -177,17 +302,28 @@ const pad = (h: number) => String(h).padStart(2, '0');
       <section data-h="22.5" id="builds">
         <div class="stamp"><b>22:30</b> Game night</div>
         <h2>When friends come over, the phone on the table is usually running something I built.</h2>
-        <p class="lede">One game you play, two scorekeepers for games we already own. No logins, phone first.</p>
+        <p class="lede">
+          One game you play, two scorekeepers for games we already own. No logins, phone first.{' '}
+          <a class="inline-essay" href="/writing/zero-login-party-web-apps">How I make them feel native →</a>
+        </p>
         <div class="apps">
           {LIVE_APPS.map((app) => (
-            <a class="app" href={app.url} rel="noopener">
-              <div class="phone">
-                <img src={APP_SHOTS[app.url]} alt={`${app.title} on a phone`} loading="lazy" width="300" height="569" />
-              </div>
-              <h3>{app.title}</h3>
+            <article class="app">
+              <a class="phone-link" href={app.url} target="_blank" rel="noopener" aria-label={`Open ${app.title} live app`}>
+                <div class="phone">
+                  <img src={app.shot} alt={`${app.title} active screen on a phone`} loading="lazy" width="300" height="569" />
+                </div>
+              </a>
+              <h3>
+                <a href={app.url} target="_blank" rel="noopener">{app.title}</a>
+              </h3>
               <p>{app.description}</p>
-              <span class="st">● {new URL(app.url).host.replace('.vercel.app', '')} ↗</span>
-            </a>
+              <div class="app-craft">{app.craft}</div>
+              <div class="app-links">
+                <a class="st" href={app.url} target="_blank" rel="noopener">● {app.displayHost} ↗</a>
+                <a class="src" href={app.repoUrl} target="_blank" rel="noopener">Source ↗</a>
+              </div>
+            </article>
           ))}
         </div>
       </section>
@@ -195,17 +331,49 @@ const pad = (h: number) => String(h).padStart(2, '0');
       <section data-h="23.75" class="end" id="contact">
         <div class="stamp"><b>23:45</b> Say hi</div>
         <h2>Building something with AI,<br />or short a player for game night?</h2>
-        <div>
+        <div class="cta-row">
           <a class="btn" href={`mailto:${PROFILE.email}`}>{PROFILE.email}</a>
-          <a class="btn ghost" href={PROFILE.links.linkedin} rel="noopener">LinkedIn ↗</a>
+          <button type="button" class="btn ghost" id="copyEmailBtn" aria-label={`Copy ${PROFILE.email} to clipboard`}>
+            Copy email
+          </button>
+          <a class="btn ghost" href={PROFILE.links.linkedin} target="_blank" rel="noopener">LinkedIn ↗</a>
+          <a class="btn ghost" href={PROFILE.links.github} target="_blank" rel="noopener">GitHub ↗</a>
         </div>
       </section>
     </main>
-    <footer class="foot">
-      <span>© {new Date().getFullYear()} {PROFILE.name} · Bengaluru</span>
-      <span id="real"></span>
-    </footer>
+
+    <SiteFooter />
   </div>
+
+  <!-- Accessible Case Study Modal for the 4 Work Cards -->
+  <dialog id="caseDialog" class="case-dialog" aria-labelledby="caseTitle">
+    <div class="case-shell">
+      <div class="case-top">
+        <span class="case-meta" id="caseMeta"></span>
+        <button type="button" class="case-close" id="caseCloseBtn" aria-label="Close case study">ESC</button>
+      </div>
+      <div class="case-big" id="caseBig"></div>
+      <h2 id="caseTitle"></h2>
+      <div class="case-role" id="caseRole"></div>
+      <div class="case-scope" id="caseScope"></div>
+
+      <div class="case-block">
+        <h3>Context</h3>
+        <p id="caseProblem"></p>
+      </div>
+      <div class="case-block">
+        <h3>What I built &amp; led</h3>
+        <ul id="caseBuilt"></ul>
+      </div>
+      <div class="case-block">
+        <h3>Measurable impact</h3>
+        <ul id="caseImpact"></ul>
+      </div>
+      <div class="case-links" id="caseLinks"></div>
+    </div>
+  </dialog>
+
+  <CommandPalette />
 </BaseLayout>
 
 <style is:global>
@@ -213,216 +381,1105 @@ const pad = (h: number) => String(h).padStart(2, '0');
     --bg: #f6f3ec;
     --fg: #1a1916;
     --accent: #b4430b;
-    --muted: color-mix(in srgb, var(--fg) 68%, var(--bg));
-    --faint: color-mix(in srgb, var(--fg) 52%, var(--bg));
+    --muted: color-mix(in srgb, var(--fg) 74%, var(--bg));
+    --faint: color-mix(in srgb, var(--fg) 58%, var(--bg));
     --rule: color-mix(in srgb, var(--fg) 13%, var(--bg));
-    --card: color-mix(in srgb, var(--fg) 4%, var(--bg));
-    --G: #3ddc84; --B: #4d8dff; --R: #ff5a4e; --Y: #ffd23f; --silver: #c3c8d2; --bronze: #cf8a4e;
+    --card: color-mix(in srgb, var(--fg) 4.5%, var(--bg));
+    --card-hover: color-mix(in srgb, var(--fg) 7.5%, var(--bg));
+    transition: color 160ms ease;
+  }
+
+  .oneday .sky {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+  }
+
+  .oneday .sun,
+  .oneday .moon {
+    position: absolute;
+    right: 6vw;
+    border-radius: 50%;
+    will-change: transform;
+  }
+
+  .oneday .sun {
+    width: 116px;
+    height: 116px;
+    background: radial-gradient(circle, #ffe08a 0 40%, #ffb347 70%, transparent 71%);
+    box-shadow: 0 0 120px 40px rgba(255, 170, 70, 0.25);
+  }
+
+  .oneday .moon {
+    width: 82px;
+    height: 82px;
+    transform: translateY(120vh);
+    background: radial-gradient(circle at 35% 35%, #fbfbf4, #d9dccf 60%);
+    box-shadow: 0 0 60px 10px rgba(220, 225, 255, 0.12);
+  }
+
+  .oneday .moon::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle at 70% 60%, rgba(0, 0, 0, 0.08) 0 10%, transparent 11%),
+      radial-gradient(circle at 40% 70%, rgba(0, 0, 0, 0.07) 0 7%, transparent 8%);
+  }
+
+  .oneday .stars {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+  }
+
+  .oneday .stars i {
+    position: absolute;
+    width: 2px;
+    height: 2px;
+    border-radius: 50%;
+    background: #fff;
+  }
+
+  /* Interactive Left Rail */
+  .oneday .rail {
+    position: fixed;
+    left: 24px;
+    top: 52%;
+    transform: translateY(-50%);
+    z-index: 10;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    width: 126px;
+  }
+
+  .oneday .rail .now {
+    font: 600 22px var(--font-mono);
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .oneday .rail .lbl {
+    font: 11.5px/1.4 var(--font-mono);
+    color: var(--faint);
+  }
+
+  .oneday .rail .rail-tip {
+    min-height: 3.1em;
+    word-break: break-word;
+  }
+
+  .oneday .hist {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin-top: 4px;
+  }
+
+  .oneday .hist .hbar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    height: 11px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    font: 10px/1 var(--font-mono);
+    color: var(--faint);
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .oneday .hist .hr-lbl {
+    width: 16px;
+    position: relative;
+  }
+
+  .oneday .hist .hbar.is-real-now .hr-lbl::before {
+    content: '';
+    position: absolute;
+    left: -8px;
+    top: 50%;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    transform: translateY(-50%);
+    background: var(--accent);
+  }
+
+  .oneday .hist b {
+    display: block;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--rule);
+    transition: background-color 140ms ease, transform 140ms ease;
+    transform-origin: left center;
+  }
+
+  .oneday .hist .hbar:hover,
+  .oneday .hist .hbar:focus-visible,
+  .oneday .hist .hbar.on {
+    color: var(--fg);
+  }
+
+  .oneday .hist .hbar.on b,
+  .oneday .hist .hbar:hover b,
+  .oneday .hist .hbar:focus-visible b {
+    background: var(--accent);
+  }
+
+  .oneday .hist .hbar:hover b {
+    transform: scaleY(1.35);
+  }
+
+  .oneday section {
+    padding: 11vh 0 6vh;
+    scroll-margin-top: 64px;
+  }
+
+  .oneday section.first {
+    padding-top: 8vh;
+  }
+
+  .oneday h1 {
+    font: 400 clamp(42px, 6.8vw, 82px)/0.98 var(--font-serif);
+    letter-spacing: -0.035em;
+    margin: 0 0 24px;
+  }
+
+  .oneday h2 {
+    font: 400 clamp(30px, 4.5vw, 52px)/1.05 var(--font-serif);
+    letter-spacing: -0.03em;
+    margin: 0 0 18px;
+  }
+
+  .oneday h2.h2s {
+    font-size: clamp(28px, 3.6vw, 40px);
+  }
+
+  .oneday h1 em,
+  .oneday h2 em {
+    color: var(--accent);
+    font-style: italic;
+  }
+
+  .oneday .lede {
+    font-size: 18.5px;
+    color: var(--muted);
+    max-width: 58ch;
     margin: 0;
+  }
+
+  .oneday .inline-essay {
+    color: var(--fg);
+    text-decoration: underline;
+    text-decoration-color: var(--accent);
+    text-underline-offset: 4px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .oneday .inline-essay:hover {
+    color: var(--accent);
+  }
+
+  .oneday .scrollhint {
+    margin-top: 44px;
+    font: 13px var(--font-mono);
+    color: var(--faint);
+  }
+
+  .oneday .sunset h2 {
+    font-size: clamp(38px, 5.8vw, 70px);
+  }
+
+  /* Work Bento Cards */
+  .oneday .grid2 {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+    margin-top: 28px;
+  }
+
+  .oneday .card {
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 16px;
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    transition: transform 220ms ease, background-color 220ms ease, border-color 220ms ease;
+  }
+
+  .oneday .card:hover {
+    transform: translateY(-3px);
+    background: var(--card-hover);
+    border-color: color-mix(in srgb, var(--fg) 28%, var(--bg));
+  }
+
+  .oneday .card .big {
+    font: 400 42px/1 var(--font-serif);
+    letter-spacing: -0.03em;
+    margin-bottom: 12px;
+  }
+
+  .oneday .card h3 {
+    margin: 0 0 6px;
+    font-size: 17px;
+    font-weight: 600;
+  }
+
+  .oneday .card p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 14.5px;
+    line-height: 1.55;
+    flex: 1;
+  }
+
+  .oneday .card .meta-row {
+    margin-top: 16px;
+    padding-top: 12px;
+    border-top: 1px solid var(--rule);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 10px;
+    font: 12px var(--font-mono);
+  }
+
+  .oneday .card .meta {
+    color: var(--faint);
+  }
+
+  .oneday .card .card-cta {
+    color: var(--accent);
+    font-weight: 600;
+    flex-shrink: 0;
+  }
+
+  .oneday .oss-strip {
+    margin-top: 18px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    font: 12.5px var(--font-mono);
+    color: var(--muted);
+  }
+
+  .oneday .oss-strip .oss-lbl {
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-size: 11px;
+    color: var(--faint);
+  }
+
+  .oneday .oss-strip a {
+    border-bottom: 1px solid var(--rule);
+    padding-bottom: 1px;
+    transition: color 150ms ease, border-color 150ms ease;
+  }
+
+  .oneday .oss-strip a:hover {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+
+  /* Career Path Rows */
+  .oneday .rows {
+    border-top: 1px solid var(--rule);
+  }
+
+  .oneday .row {
+    display: grid;
+    grid-template-columns: 110px minmax(0, 1fr) auto;
+    gap: 18px;
+    padding: 15px 0;
+    border-bottom: 1px solid var(--rule);
+    align-items: baseline;
+  }
+
+  .oneday .row span {
+    font: 13px var(--font-mono);
+    color: var(--faint);
+  }
+
+  .oneday .row b {
+    font-weight: 600;
+  }
+
+  .oneday .row em {
+    font-style: normal;
+    color: var(--muted);
+    text-align: right;
+    font-size: 14.5px;
+  }
+
+  .oneday a.row:hover b {
+    color: var(--accent);
+  }
+
+  /* Speedcubing */
+  .oneday .intro {
+    display: grid;
+    grid-template-columns: 470px 1fr;
+    gap: 44px;
+    align-items: center;
+    margin-top: 10px;
+  }
+
+  .oneday .intro p {
+    color: var(--muted);
+    margin: 0 0 12px;
+  }
+
+  .oneday .cards {
+    position: relative;
+    height: 300px;
+  }
+
+  .oneday .sc {
+    position: absolute;
+    width: 228px;
+    background: #fbf8f0;
+    color: #23211c;
+    border-radius: 6px;
+    padding: 14px 16px 12px;
+    font: 12px/1.35 var(--font-mono);
+    box-shadow: 0 24px 50px -18px rgba(0, 0, 0, 0.65);
+    transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .oneday .sc.back {
+    left: 0;
+    top: 28px;
+    transform: rotate(-5deg);
+    z-index: 1;
+  }
+
+  .oneday .sc.front {
+    left: 232px;
+    top: 6px;
+    transform: rotate(4deg);
+  }
+
+  .oneday .cards:hover .sc.back {
+    transform: rotate(-2deg) translateY(-6px);
+  }
+
+  .oneday .cards:hover .sc.front {
+    transform: rotate(1deg) translateY(-6px);
+  }
+
+  .oneday .sc .hd {
+    border-bottom: 1.5px solid #23211c;
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+  }
+
+  .oneday .sc .ev {
+    font: italic 600 17px var(--font-serif);
+    margin: 2px 0 8px;
+  }
+
+  .oneday .sc table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+
+  .oneday .sc td {
+    border: 1px solid #cfc8b8;
+    padding: 4px 7px;
+  }
+
+  .oneday .sc td:first-child {
+    width: 26px;
+    text-align: center;
+    color: #6b665c;
+  }
+
+  .oneday .sc td:last-child {
+    text-align: right;
+    font-weight: 600;
+  }
+
+  .oneday .sc tr.pb td:last-child {
+    position: relative;
+    color: #b4300b;
+  }
+
+  .oneday .sc tr.pb td:last-child::after {
+    content: '';
+    position: absolute;
+    inset: 1px 2px;
+    border: 2px solid #c8361a;
+    border-radius: 50%;
+    transform: rotate(-4deg);
+  }
+
+  .oneday .sc .ft {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 8px;
+    color: #6b665c;
+  }
+
+  .oneday .sc .ft b {
+    color: #23211c;
+  }
+
+  .oneday .sc .stamp2 {
+    position: absolute;
+    right: -14px;
+    top: -16px;
+    background: #fbf8f0;
+    font: 700 11px var(--font-mono);
+    color: #7d8796;
+    border: 2px solid #9aa3b1;
+    border-radius: 50%;
+    width: 54px;
+    height: 54px;
+    display: grid;
+    place-items: center;
+    transform: rotate(-14deg);
+  }
+
+  .oneday .records {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+    margin-top: 34px;
+  }
+
+  .oneday .rec {
+    border-radius: 14px;
+    padding: 16px;
+    background: var(--card);
+    border: 1px solid var(--rule);
+    position: relative;
+    overflow: hidden;
+  }
+
+  .oneday .rec::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 4px;
+    background: var(--c);
+  }
+
+  .oneday .rec b {
+    display: block;
+    font: 700 23px/1.1 var(--font-mono);
+    letter-spacing: -0.02em;
+  }
+
+  .oneday .rec span {
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .oneday .rec small {
+    display: block;
+    font: 11.5px/1.4 var(--font-mono);
+    color: var(--faint);
+    margin-top: 6px;
+  }
+
+  .oneday .strip {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 8px;
+    margin-top: 30px;
+    align-items: end;
+  }
+
+  .oneday .col {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .oneday .col .yr {
+    font: 12px/1.3 var(--font-mono);
+    color: var(--faint);
+    margin-top: 6px;
+    text-align: center;
+  }
+
+  .oneday .col .m {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: var(--mc);
+    box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25), inset 0 2px 0 rgba(255, 255, 255, 0.4);
+    cursor: pointer;
+    transition: transform 140ms ease, box-shadow 140ms ease;
+  }
+
+  .oneday .col .m.s {
+    --mc: var(--silver);
+  }
+
+  .oneday .col .m.b {
+    --mc: var(--bronze);
+  }
+
+  .oneday .col .m:hover,
+  .oneday .col .m.active {
+    transform: scale(1.18);
+    box-shadow:
+      0 0 0 2px var(--bg),
+      0 0 0 4px var(--accent),
+      inset 0 -3px 0 rgba(0, 0, 0, 0.25),
+      inset 0 2px 0 rgba(255, 255, 255, 0.4);
+  }
+
+  .oneday .col .none {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 1.5px dashed var(--rule);
+  }
+
+  .oneday .col .pip {
+    width: 1px;
+    height: 18px;
+    background: var(--rule);
+  }
+
+  .oneday .stripnote {
+    font: 12.5px/1.5 var(--font-mono);
+    color: var(--faint);
+    margin-top: 16px;
+    min-height: 1.5em;
+  }
+
+  .oneday .stripnote.lit {
+    color: var(--fg);
+  }
+
+  .oneday details.all {
+    margin-top: 14px;
+  }
+
+  .oneday details.all summary {
+    cursor: pointer;
+    font: 13px var(--font-mono);
+    color: var(--muted);
+    padding: 10px 0;
+  }
+
+  .oneday details.all summary::before {
+    content: '+ ';
+  }
+
+  .oneday details.all[open] summary::before {
+    content: '− ';
+  }
+
+  .oneday .pbt {
+    width: 100%;
+    border-collapse: collapse;
+    font: 13px var(--font-mono);
+  }
+
+  .oneday .pbt th {
+    text-align: left;
+    font-weight: 500;
+    color: var(--faint);
+    padding: 9px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .oneday .pbt td {
+    padding: 9px 0;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .oneday .pbt th:not(:first-child),
+  .oneday .pbt td:not(:first-child) {
+    text-align: right;
+  }
+
+  .oneday .pbt td:not(:first-child) {
+    color: var(--muted);
+  }
+
+  .oneday .pbt td.nr-cell {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  /* Game Night Apps */
+  .oneday .apps {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 26px;
+    margin-top: 32px;
+  }
+
+  .oneday .app {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .oneday .phone-link {
+    display: block;
+  }
+
+  .oneday .phone {
+    background: #050608;
+    border-radius: 30px;
+    padding: 9px;
+    box-shadow: 0 0 0 1px #2a2f3b, 0 30px 50px -24px rgba(0, 0, 0, 0.8);
+    position: relative;
+    transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .oneday .phone::before {
+    content: '';
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    width: 44px;
+    height: 10px;
+    margin-left: -22px;
+    border-radius: 10px;
+    background: #050608;
+    z-index: 1;
+  }
+
+  .oneday .phone img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 300 / 569;
+    object-fit: cover;
+    object-position: top;
+    border-radius: 22px;
+  }
+
+  .oneday .phone-link:hover .phone {
+    transform: translateY(-6px) rotate(-1deg);
+  }
+
+  .oneday .app h3 {
+    margin: 18px 0 4px;
+    font-size: 16.5px;
+    font-weight: 600;
+  }
+
+  .oneday .app h3 a:hover {
+    color: var(--accent);
+  }
+
+  .oneday .app p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--muted);
+    flex: 1;
+  }
+
+  .oneday .app-craft {
+    margin-top: 10px;
+    font: 11.5px/1.45 var(--font-mono);
+    color: var(--faint);
+  }
+
+  .oneday .app-links {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-top: 10px;
+    font: 12px var(--font-mono);
+  }
+
+  .oneday .app .st {
+    color: var(--G);
+  }
+
+  .oneday .app .st:hover {
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+
+  .oneday .app .src {
+    color: var(--muted);
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .oneday .app .src:hover {
+    color: var(--fg);
+    border-color: var(--fg);
+  }
+
+  /* Contact */
+  .oneday .end {
+    min-height: 62vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .oneday .cta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 22px;
+  }
+
+  .oneday .btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 12px 20px;
+    border-radius: 999px;
+    border: 0;
+    background: var(--fg);
+    color: var(--bg);
+    font: 600 14.5px var(--font-sans);
+    cursor: pointer;
+    transition: opacity 160ms ease, background-color 160ms ease;
+  }
+
+  .oneday .btn:hover {
+    opacity: 0.9;
+  }
+
+  .oneday .btn.ghost {
+    background: transparent;
+    color: var(--fg);
+    box-shadow: inset 0 0 0 1px var(--rule);
+  }
+
+  .oneday .btn.ghost:hover {
+    background: var(--card-hover);
+  }
+
+  /* Native Case Study Dialog */
+  dialog.case-dialog {
+    margin: auto;
+    padding: 0;
+    width: min(650px, calc(100vw - 28px));
+    max-height: min(90vh, 800px);
+    border-radius: 20px;
+    border: 1px solid var(--rule);
     background: var(--bg);
     color: var(--fg);
-    font: 16px/1.6 var(--font-sans);
-    overflow-x: clip;
+    box-shadow: 0 32px 80px -20px rgba(0, 0, 0, 0.6);
+    overflow: hidden;
   }
-  html:has(body.oneday) { background: var(--bg); }
-  .oneday a { color: inherit; text-decoration: none; }
-  .oneday .w { max-width: 940px; margin: 0 auto; padding: 0 32px; position: relative; z-index: 2; }
 
-  .oneday .sky { position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
-  .oneday .sun, .oneday .moon { position: absolute; right: 9vw; border-radius: 50%; will-change: transform; }
-  .oneday .sun { width: 120px; height: 120px; background: radial-gradient(circle, #ffe08a 0 40%, #ffb347 70%, transparent 71%); box-shadow: 0 0 120px 40px rgba(255, 170, 70, 0.25); }
-  .oneday .moon { width: 84px; height: 84px; transform: translateY(120vh); background: radial-gradient(circle at 35% 35%, #fbfbf4, #d9dccf 60%); box-shadow: 0 0 60px 10px rgba(220, 225, 255, 0.12); }
-  .oneday .moon::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 70% 60%, rgba(0, 0, 0, 0.08) 0 10%, transparent 11%), radial-gradient(circle at 40% 70%, rgba(0, 0, 0, 0.07) 0 7%, transparent 8%); }
-  .oneday .stars { position: absolute; inset: 0; opacity: 0; }
-  .oneday .stars i { position: absolute; width: 2px; height: 2px; border-radius: 50%; background: #fff; }
-
-  .oneday .rail { position: fixed; left: 28px; top: 50%; transform: translateY(-50%); z-index: 3; display: flex; flex-direction: column; gap: 10px; }
-  .oneday .rail .now { font: 600 22px var(--font-mono); letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-  .oneday .rail .lbl { font: 12px/1.4 var(--font-mono); color: var(--faint); max-width: 120px; }
-  .oneday .hist { display: flex; flex-direction: column; gap: 3px; margin-top: 6px; }
-  .oneday .hist div { display: flex; align-items: center; gap: 6px; height: 7px; font: 10px/1 var(--font-mono); color: var(--faint); }
-  .oneday .hist span { width: 16px; }
-  .oneday .hist b { display: block; height: 5px; border-radius: 3px; background: var(--rule); }
-  .oneday .hist div.on b { background: var(--accent); }
-  .oneday .hist div.on { color: var(--fg); }
-  .oneday .pill { display: none; position: fixed; top: 14px; right: 14px; z-index: 4; align-items: center; gap: 8px; padding: 7px 12px; border-radius: 999px; background: var(--card); box-shadow: 0 0 0 1px var(--rule); font: 600 13px var(--font-mono); backdrop-filter: blur(8px); }
-  .oneday .pill i { width: 9px; height: 9px; border-radius: 50%; background: var(--accent); }
-
-  .oneday header.top { display: flex; justify-content: space-between; align-items: center; height: 76px; }
-  .oneday .name { display: flex; align-items: center; gap: 10px; font-weight: 650; }
-  .oneday .name img { width: 30px; height: 30px; border-radius: 50%; }
-  .oneday .links { display: flex; gap: 20px; font-size: 14px; color: var(--muted); }
-  .oneday .links a:hover { color: var(--fg); }
-
-  .oneday section { padding: 12vh 0 6vh; scroll-margin-top: 0; }
-  .oneday section.first { padding-top: 8vh; }
-  .oneday .stamp { font: 500 12.5px var(--font-mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint); display: flex; gap: 14px; align-items: center; margin-bottom: 22px; }
-  .oneday .stamp b { color: var(--accent); font-weight: 600; letter-spacing: 0; font-size: 14px; }
-  .oneday .stamp a:hover { color: var(--fg); }
-  .oneday .stamp::after { content: ''; flex: 1; height: 1px; background: var(--rule); }
-  .oneday h1 { font: 400 clamp(44px, 7vw, 84px)/0.98 var(--font-serif); letter-spacing: -0.035em; margin: 0 0 26px; }
-  .oneday h2 { font: 400 clamp(32px, 4.6vw, 52px)/1.04 var(--font-serif); letter-spacing: -0.03em; margin: 0 0 18px; }
-  .oneday h2.h2s { font-size: clamp(28px, 3.6vw, 40px); }
-  .oneday h1 em, .oneday h2 em { color: var(--accent); font-style: italic; }
-  .oneday .lede { font-size: 19px; color: var(--muted); max-width: 56ch; margin: 0; }
-  .oneday .scrollhint { margin-top: 48px; font: 13px var(--font-mono); color: var(--faint); }
-  .oneday .sunset h2 { font-size: clamp(40px, 6vw, 72px); }
-
-  .oneday .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px; margin-top: 28px; }
-  .oneday .card { background: var(--card); border: 1px solid var(--rule); border-radius: 16px; padding: 22px; display: block; transition: transform 0.25s; }
-  .oneday a.card:hover { transform: translateY(-3px); }
-  .oneday .card .big { font: 400 44px/1 var(--font-serif); letter-spacing: -0.03em; margin-bottom: 12px; }
-  .oneday .card h3 { margin: 0 0 4px; font-size: 17px; font-weight: 600; }
-  .oneday .card p { margin: 0; color: var(--muted); font-size: 14.5px; }
-  .oneday .card .meta { margin-top: 12px; font: 12px var(--font-mono); color: var(--faint); }
-  .oneday .rows { border-top: 1px solid var(--rule); }
-  .oneday .row { display: grid; grid-template-columns: 110px 1fr auto; gap: 20px; padding: 15px 0; border-bottom: 1px solid var(--rule); align-items: baseline; }
-  .oneday .row span { font: 13px var(--font-mono); color: var(--faint); }
-  .oneday .row b { font-weight: 600; }
-  .oneday .row em { font-style: normal; color: var(--muted); }
-  .oneday a.row:hover b { color: var(--accent); }
-
-  .oneday .intro { display: grid; grid-template-columns: 470px 1fr; gap: 44px; align-items: center; margin-top: 10px; }
-  .oneday .intro p { color: var(--muted); margin: 0 0 12px; }
-  .oneday .cards { position: relative; height: 300px; }
-  .oneday .sc { position: absolute; width: 228px; background: #fbf8f0; color: #23211c; border-radius: 6px; padding: 14px 16px 12px; font: 12px/1.35 var(--font-mono); box-shadow: 0 24px 50px -18px rgba(0, 0, 0, 0.65); transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  .oneday .sc.back { left: 0; top: 28px; transform: rotate(-5deg); z-index: 1; }
-  .oneday .sc.front { left: 232px; top: 6px; transform: rotate(4deg); }
-  .oneday .cards:hover .sc.back { transform: rotate(-2deg) translateY(-6px); }
-  .oneday .cards:hover .sc.front { transform: rotate(1deg) translateY(-6px); }
-  .oneday .sc .hd { border-bottom: 1.5px solid #23211c; padding-bottom: 6px; margin-bottom: 6px; font-weight: 700; letter-spacing: 0.02em; }
-  .oneday .sc .ev { font: italic 600 17px var(--font-serif); margin: 2px 0 8px; }
-  .oneday .sc table { width: 100%; border-collapse: collapse; }
-  .oneday .sc td { border: 1px solid #cfc8b8; padding: 4px 7px; }
-  .oneday .sc td:first-child { width: 26px; text-align: center; color: #6b665c; }
-  .oneday .sc td:last-child { text-align: right; font-weight: 600; }
-  .oneday .sc tr.pb td:last-child { position: relative; color: #b4300b; }
-  .oneday .sc tr.pb td:last-child::after { content: ''; position: absolute; inset: 1px 2px; border: 2px solid #c8361a; border-radius: 50%; transform: rotate(-4deg); }
-  .oneday .sc .ft { display: flex; justify-content: space-between; margin-top: 8px; color: #6b665c; }
-  .oneday .sc .ft b { color: #23211c; }
-  .oneday .sc .stamp2 { position: absolute; right: -14px; top: -16px; background: #fbf8f0; font: 700 11px var(--font-mono); color: #7d8796; border: 2px solid #9aa3b1; border-radius: 50%; width: 54px; height: 54px; display: grid; place-items: center; transform: rotate(-14deg); }
-
-  .oneday .records { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 34px; }
-  .oneday .rec { border-radius: 14px; padding: 16px; background: var(--card); border: 1px solid var(--rule); position: relative; overflow: hidden; }
-  .oneday .rec::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--c); }
-  .oneday .rec b { display: block; font: 700 23px/1.1 var(--font-mono); letter-spacing: -0.02em; }
-  .oneday .rec span { font-size: 13px; color: var(--muted); }
-  .oneday .rec small { display: block; font: 12px var(--font-mono); color: var(--faint); margin-top: 6px; }
-
-  .oneday .strip { display: grid; grid-template-columns: repeat(8, 1fr); gap: 8px; margin-top: 30px; align-items: end; }
-  .oneday .col { display: flex; flex-direction: column-reverse; align-items: center; gap: 6px; }
-  .oneday .col .yr { font: 12px/1.3 var(--font-mono); color: var(--faint); margin-top: 6px; text-align: center; }
-  .oneday .col .m { width: 26px; height: 26px; border-radius: 50%; background: var(--mc); box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25), inset 0 2px 0 rgba(255, 255, 255, 0.4); position: relative; }
-  .oneday .col .m.s { --mc: var(--silver); }
-  .oneday .col .m.b { --mc: var(--bronze); }
-  .oneday .col .m:hover::after, .oneday .col .m:focus-visible::after { content: attr(data-t); position: absolute; bottom: 34px; left: 50%; transform: translateX(-50%); white-space: nowrap; font: 12px var(--font-mono); background: var(--fg); color: var(--bg); padding: 4px 8px; border-radius: 6px; z-index: 5; }
-  .oneday .col .none { width: 26px; height: 26px; border-radius: 50%; border: 1.5px dashed var(--rule); }
-  .oneday .col .pip { width: 1px; height: 18px; background: var(--rule); }
-  .oneday .stripnote { font: 12.5px var(--font-mono); color: var(--faint); margin-top: 16px; }
-  .oneday details.all { margin-top: 18px; }
-  .oneday details.all summary { cursor: pointer; font: 13px var(--font-mono); color: var(--muted); list-style: none; padding: 10px 0; }
-  .oneday details.all summary::-webkit-details-marker { display: none; }
-  .oneday details.all summary::before { content: '+ '; }
-  .oneday details.all[open] summary::before { content: '− '; }
-  .oneday .pbt { width: 100%; border-collapse: collapse; font: 13.5px var(--font-mono); }
-  .oneday .pbt th { text-align: left; font-weight: 400; color: var(--faint); padding: 9px 0; border-bottom: 1px solid var(--rule); }
-  .oneday .pbt td { padding: 9px 0; border-bottom: 1px solid var(--rule); }
-  .oneday .pbt th:not(:first-child), .oneday .pbt td:not(:first-child) { text-align: right; }
-  .oneday .pbt td:not(:first-child) { color: var(--muted); }
-
-  .oneday .apps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; margin-top: 30px; }
-  .oneday .phone { background: #050608; border-radius: 30px; padding: 9px; box-shadow: 0 0 0 1px #2a2f3b, 0 30px 50px -24px rgba(0, 0, 0, 0.8); position: relative; transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  .oneday .phone::before { content: ''; position: absolute; top: 15px; left: 50%; width: 54px; height: 15px; margin-left: -27px; border-radius: 10px; background: #050608; z-index: 1; }
-  .oneday .phone img { display: block; width: 100%; height: auto; aspect-ratio: 300 / 569; object-fit: cover; object-position: top; border-radius: 22px; }
-  .oneday .app:hover .phone { transform: translateY(-6px) rotate(-1deg); }
-  .oneday .app h3 { margin: 18px 0 2px; font-size: 16.5px; font-weight: 600; }
-  .oneday .app p { margin: 0; font-size: 14px; color: var(--muted); }
-  .oneday .app .st { display: block; font: 12px var(--font-mono); color: var(--G); margin-top: 8px; }
-
-  .oneday .end { min-height: 70vh; display: flex; flex-direction: column; justify-content: center; }
-  .oneday .btn { display: inline-block; margin-top: 18px; padding: 13px 20px; border-radius: 999px; background: var(--fg); color: var(--bg); font-weight: 600; }
-  .oneday .btn.ghost { background: transparent; color: var(--fg); box-shadow: inset 0 0 0 1px var(--rule); margin-left: 8px; }
-  .oneday .foot { padding: 24px 0 48px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; font: 12.5px var(--font-mono); color: var(--faint); }
-
-  @media (max-width: 1180px) {
-    .oneday .rail { display: none; }
-    .oneday .pill { display: flex; }
+  dialog.case-dialog::backdrop {
+    background: rgba(9, 11, 17, 0.62);
+    backdrop-filter: blur(6px);
   }
+
+  .case-shell {
+    padding: 20px 24px 22px;
+    overflow-y: auto;
+    max-height: min(90vh, 800px);
+  }
+
+  .case-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 10px;
+  }
+
+  .case-meta {
+    font: 500 12px var(--font-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+  }
+
+  .case-close {
+    font: 500 11px var(--font-mono);
+    padding: 5px 9px;
+    border-radius: 7px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .case-close:hover {
+    color: var(--fg);
+  }
+
+  .case-big {
+    font: 400 36px/1 var(--font-serif);
+    letter-spacing: -0.03em;
+    color: var(--accent);
+    margin-bottom: 4px;
+  }
+
+  .case-shell h2 {
+    font: 400 clamp(22px, 3.2vw, 30px)/1.1 var(--font-serif);
+    letter-spacing: -0.025em;
+    margin: 0 0 6px;
+  }
+
+  .case-role {
+    font: 600 13.5px var(--font-sans);
+    color: var(--fg);
+  }
+
+  .case-scope {
+    font: 12px var(--font-mono);
+    color: var(--faint);
+    margin-top: 2px;
+    padding-bottom: 14px;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .case-block {
+    margin-top: 14px;
+  }
+
+  .case-block h3 {
+    font: 600 11.5px var(--font-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+    color: var(--faint);
+    margin: 0 0 8px;
+  }
+
+  .case-block p,
+  .case-block li {
+    margin: 0;
+    font-size: 14.5px;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+
+  .case-block ul {
+    margin: 0;
+    padding-left: 1.2rem;
+    display: grid;
+    gap: 8px;
+    list-style: disc;
+  }
+
+  .case-links {
+    margin-top: 22px;
+    padding-top: 16px;
+    border-top: 1px solid var(--rule);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .case-links a {
+    display: inline-flex;
+    align-items: center;
+    padding: 7px 12px;
+    border-radius: 999px;
+    background: var(--card);
+    border: 1px solid var(--rule);
+    font: 500 12px var(--font-mono);
+    color: var(--fg);
+    transition: border-color 150ms ease, color 150ms ease;
+  }
+
+  .case-links a:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  @media (max-width: 1280px) {
+    .oneday .rail {
+      display: none;
+    }
+  }
+
   @media (max-width: 800px) {
-    .oneday .sky { opacity: 0.55; }
-    .oneday .w { padding: 0 20px; }
-    .oneday .links { display: none; }
-    .oneday section { padding: 9vh 0 4vh; }
-    .oneday .grid2, .oneday .apps { grid-template-columns: 1fr; }
-    .oneday .apps { gap: 40px; }
-    .oneday .phone { max-width: 270px; margin: 0 auto; }
-    .oneday .intro { grid-template-columns: 1fr; gap: 28px; }
-    .oneday .cards { height: auto; display: grid; gap: 22px; justify-items: center; }
-    .oneday .sc, .oneday .sc.back, .oneday .sc.front { position: relative; left: auto; top: auto; width: 270px; }
-    .oneday .records { grid-template-columns: repeat(2, 1fr); }
-    .oneday .row { grid-template-columns: 1fr; gap: 2px; }
-    .oneday .strip { grid-template-columns: repeat(4, 1fr); row-gap: 22px; }
-    .oneday .sun { width: 80px; height: 80px; right: 6vw; }
-    .oneday .moon { width: 60px; height: 60px; right: 8vw; }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .oneday * { transition: none !important; }
+    .oneday .sky {
+      opacity: 0.24;
+    }
+
+    .oneday .sun {
+      width: 78px;
+      height: 78px;
+      right: -18px;
+    }
+
+    .oneday .moon {
+      width: 58px;
+      height: 58px;
+      right: -14px;
+    }
+
+    .oneday section {
+      padding: 8.5vh 0 4vh;
+    }
+
+    .oneday .grid2,
+    .oneday .apps {
+      grid-template-columns: 1fr;
+    }
+
+    .oneday .apps {
+      gap: 42px;
+    }
+
+    .oneday .phone {
+      max-width: 270px;
+      margin: 0 auto;
+    }
+
+    .oneday .intro {
+      grid-template-columns: 1fr;
+      gap: 28px;
+    }
+
+    .oneday .cards {
+      height: auto;
+      display: grid;
+      gap: 22px;
+      justify-items: center;
+    }
+
+    .oneday .sc,
+    .oneday .sc.back,
+    .oneday .sc.front {
+      position: relative;
+      left: auto;
+      top: auto;
+      width: 270px;
+    }
+
+    .oneday .records {
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .oneday .row {
+      grid-template-columns: 1fr;
+      gap: 2px;
+    }
+
+    .oneday .row em {
+      text-align: left;
+    }
+
+    .oneday .strip {
+      grid-template-columns: repeat(4, 1fr);
+      row-gap: 22px;
+    }
+
+    .case-shell {
+      padding: 20px;
+    }
   }
 </style>
 
-<script>
+<script define:vars={{ caseStudiesById }}>
   const root = document.body;
-  const stars = document.getElementById('stars')!;
-  for (let i = 0; i < 90; i++) {
-    const s = document.createElement('i');
-    s.style.left = Math.random() * 100 + '%';
-    s.style.top = Math.random() * 70 + '%';
-    s.style.opacity = String(0.2 + Math.random() * 0.6);
-    stars.appendChild(s);
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const stars = document.getElementById('stars');
+  if (stars) {
+    for (let i = 0; i < 90; i++) {
+      const s = document.createElement('i');
+      s.style.left = Math.random() * 100 + '%';
+      s.style.top = Math.random() * 70 + '%';
+      s.style.opacity = String(0.2 + Math.random() * 0.6);
+      stars.appendChild(s);
+    }
   }
 
-  // Sky palette keyed by hour of the "day" the page represents.
-  const STOPS: [number, string, string, string][] = [
-    [9, '#f6f3ec', '#1a1916', '#b4430b'],
-    [15, '#f6eedf', '#1d1914', '#b4430b'],
-    [17.4, '#f6d6a8', '#2a1a0e', '#a8350a'],
-    [18.4, '#e98a63', '#24110a', '#5a1608'],
-    [19.4, '#4b2f57', '#f6eef6', '#ffb36b'],
-    [20.4, '#0e1220', '#eef0f5', '#ffd23f'],
-    [24, '#090b11', '#eef0f5', '#ffd23f'],
+  // Smooth background stops; foreground & accent snap cleanly across WCAG luminance threshold (L = 0.179)
+  // so text never washes out to gray-on-gray during dusk.
+  const BG_STOPS = [
+    [9, '#f6f3ec'],
+    [15, '#f5ebda'],
+    [17.2, '#f3d2a4'],
+    [18.3, '#eca67d'],
+    [19.25, '#2c1f3d'],
+    [20.3, '#0e1220'],
+    [24, '#090b11'],
   ];
-  const hex = (h: string) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  const mix = (a: string, b: string, t: number) => {
-    const A = hex(a), B = hex(b);
-    return 'rgb(' + A.map((v, i) => Math.round(v + (B[i] - v) * t)).join(',') + ')';
+
+  const hexToRgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const mixRgb = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+  const toLinear = (c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
   };
-  function palette(h: number) {
+  const relLuminance = ([r, g, b]) => 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+
+  function palette(h) {
     let i = 0;
-    while (i < STOPS.length - 2 && h > STOPS[i + 1][0]) i++;
-    const [h0, ...A] = STOPS[i];
-    const [h1, ...B] = STOPS[i + 1];
+    while (i < BG_STOPS.length - 2 && h > BG_STOPS[i + 1][0]) i++;
+    const [h0, c0] = BG_STOPS[i];
+    const [h1, c1] = BG_STOPS[i + 1];
     const t = Math.min(1, Math.max(0, (h - h0) / (h1 - h0)));
-    return A.map((c, k) => mix(c, B[k], t));
+    const rgb = mixRgb(hexToRgb(c0), hexToRgb(c1), t);
+    const bg = `rgb(${rgb.join(',')})`;
+    const lum = relLuminance(rgb);
+
+    if (lum >= 0.179) {
+      const isSunset = h >= 17.5;
+      return {
+        bg,
+        fg: isSunset ? '#1f0e06' : '#1a1916',
+        accent: isSunset ? '#781b06' : '#b4430b',
+        isDark: false,
+      };
+    }
+    return {
+      bg,
+      fg: '#eef0f5',
+      accent: h < 20 ? '#ffb86c' : '#ffd23f',
+      isDark: true,
+    };
   }
 
-  const secs = [...document.querySelectorAll<HTMLElement>('section[data-h]')];
-  const sun = document.getElementById('sun')!;
-  const moon = document.getElementById('moon')!;
-  const railNow = document.getElementById('railNow')!;
-  const railLbl = document.getElementById('railLbl')!;
-  const pillNow = document.getElementById('pillNow')!;
-  const hist = [...document.querySelectorAll<HTMLElement>('#hist > div')];
-  const themeMeta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
-  const fmt = (h: number) =>
+  const secs = [...document.querySelectorAll('section[data-h]')];
+  const sun = document.getElementById('sun');
+  const moon = document.getElementById('moon');
+  const railNow = document.getElementById('railNow');
+  const railLbl = document.getElementById('railLbl');
+  const pillNow = document.getElementById('pillNow');
+  const histBtns = [...document.querySelectorAll('#hist .hbar')];
+  const themeMeta = document.querySelector('meta[name="theme-color"]');
+  const fmt = (h) =>
     `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
 
   function hourAt() {
-    const y = scrollY + innerHeight * 0.45;
-    const tops = secs.map((s) => s.offsetTop);
+    if (window.scrollY <= 2) return Number(secs[0]?.dataset.h ?? 9);
+    const maxScroll = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    if (window.scrollY >= maxScroll - 4) return Number(secs[secs.length - 1]?.dataset.h ?? 23.75);
+
+    const anchor = window.innerHeight * 0.34;
+    const triggers = secs.map((s, idx) => (idx === 0 ? 0 : Math.max(1, s.offsetTop - anchor)));
     const hs = secs.map((s) => Number(s.dataset.h));
-    if (y <= tops[0]) return hs[0];
+    const y = window.scrollY;
+
     for (let i = 0; i < secs.length - 1; i++) {
-      if (y < tops[i + 1]) return hs[i] + ((y - tops[i]) / (tops[i + 1] - tops[i])) * (hs[i + 1] - hs[i]);
+      if (y < triggers[i + 1]) {
+        const span = Math.max(1, triggers[i + 1] - triggers[i]);
+        return hs[i] + ((y - triggers[i]) / span) * (hs[i + 1] - hs[i]);
+      }
     }
     return hs[hs.length - 1];
   }
@@ -431,28 +1488,195 @@ const pad = (h: number) => String(h).padStart(2, '0');
   function paint() {
     raf = 0;
     const h = hourAt();
-    const [bg, fg, ac] = palette(h);
+    const { bg, fg, accent, isDark } = palette(h);
     root.style.setProperty('--bg', bg);
     root.style.setProperty('--fg', fg);
-    root.style.setProperty('--accent', ac);
+    root.style.setProperty('--accent', accent);
     document.documentElement.style.backgroundColor = bg;
+    document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
     themeMeta?.setAttribute('content', bg);
-    const vh = innerHeight;
+
+    const vh = window.innerHeight;
     const sp = Math.min(1, Math.max(0, (h - 9) / 10));
-    sun.style.transform = `translateY(${vh * (0.1 + sp)}px)`;
-    sun.style.opacity = h > 19.2 ? '0' : '1';
-    sun.style.filter = `hue-rotate(${-sp * 25}deg) saturate(${1 + sp})`;
     const mp = Math.min(1, Math.max(0, (h - 19) / 3));
-    moon.style.transform = `translateY(${vh * (1.1 - mp * 0.95)}px)`;
-    stars.style.opacity = String(Math.min(1, Math.max(0, (h - 19) / 1.5)));
-    railNow.textContent = pillNow.textContent = fmt(h);
-    railLbl.textContent = h < 18 ? 'IST · at work' : h < 19 ? 'IST · logging off' : 'IST · off the clock';
-    hist.forEach((d) => d.classList.toggle('on', Number(d.dataset.h) === Math.floor(h)));
+
+    if (sun) {
+      sun.style.opacity = h > 19.2 ? '0' : '1';
+      if (reducedMotion.matches) {
+        sun.style.transform = `translateY(${vh * 0.14}px)`;
+        sun.style.filter = 'none';
+      } else {
+        sun.style.transform = `translateY(${vh * (0.1 + sp)}px)`;
+        sun.style.filter = `hue-rotate(${-sp * 25}deg) saturate(${1 + sp})`;
+      }
+    }
+    if (moon) {
+      if (reducedMotion.matches) {
+        moon.style.opacity = h >= 19.2 ? '1' : '0';
+        moon.style.transform = `translateY(${vh * 0.16}px)`;
+      } else {
+        moon.style.opacity = '1';
+        moon.style.transform = `translateY(${vh * (1.1 - mp * 0.94)}px)`;
+      }
+    }
+    if (stars) {
+      stars.style.opacity = String(Math.min(1, Math.max(0, (h - 19) / 1.5)));
+    }
+
+    const formatted = fmt(h);
+    if (railNow) railNow.textContent = formatted;
+    if (pillNow) pillNow.textContent = formatted;
+    if (railLbl) {
+      railLbl.textContent = h < 18 ? 'IST · at work' : h < 19 ? 'IST · logging off' : 'IST · off the clock';
+    }
+    const activeHour = Math.floor(h) % 24;
+    histBtns.forEach((btn) => btn.classList.toggle('on', Number(btn.dataset.h) === activeHour));
   }
-  addEventListener('scroll', () => { raf ||= requestAnimationFrame(paint); }, { passive: true });
-  addEventListener('resize', paint);
+
+  window.addEventListener('scroll', () => { raf ||= requestAnimationFrame(paint); }, { passive: true });
+  window.addEventListener('resize', paint);
   paint();
 
-  const t = new Date().toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', minute: '2-digit', hour12: false });
-  document.getElementById('real')!.textContent = `really ${t} in Bengaluru right now`;
+  // Interactive left-rail commit histogram: hover/focus shows exact commits & repos, click jumps to nearest section
+  const railTip = document.getElementById('railTip');
+  const defaultTipHtml = railTip ? railTip.innerHTML : '';
+  const setTip = (text) => {
+    if (!railTip) return;
+    if (!text) {
+      railTip.innerHTML = defaultTipHtml;
+    } else {
+      railTip.textContent = text;
+    }
+  };
+
+  function markRealBengaluruHour() {
+    try {
+      const hourStr = new Intl.DateTimeFormat('en-US', {
+        timeZone: 'Asia/Kolkata',
+        hour: 'numeric',
+        hourCycle: 'h23',
+      }).format(new Date());
+      const istHour = Number(hourStr);
+      histBtns.forEach((btn) => btn.classList.toggle('is-real-now', Number(btn.dataset.h) === istHour));
+    } catch {
+      // ignore
+    }
+  }
+  markRealBengaluruHour();
+
+  histBtns.forEach((btn) => {
+    btn.addEventListener('pointerenter', () => setTip(btn.dataset.tip));
+    btn.addEventListener('focus', () => setTip(btn.dataset.tip));
+    btn.addEventListener('pointerleave', () => setTip(null));
+    btn.addEventListener('blur', () => setTip(null));
+    btn.addEventListener('click', () => {
+      const clickedH = Number(btn.dataset.h);
+      const targetH = clickedH === 0 ? 23.75 : clickedH;
+      let nearest = secs[0];
+      let bestDist = Infinity;
+      for (const s of secs) {
+        const d = Math.abs(Number(s.dataset.h) - targetH);
+        if (d < bestDist) {
+          bestDist = d;
+          nearest = s;
+        }
+      }
+      nearest?.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'start' });
+    });
+  });
+
+  // Interactive WCA medal readout (zero edge-clipping on mobile + works cleanly on touch & desktop)
+  const medalBtns = [...document.querySelectorAll('.strip .m')];
+  const medalReadout = document.getElementById('medalReadout');
+  const defaultMedalNote = medalReadout?.textContent ?? '';
+  let lockedMedal = null;
+
+  function showMedal(btn) {
+    if (!medalReadout) return;
+    medalBtns.forEach((m) => m.classList.toggle('active', m === btn));
+    if (!btn) {
+      medalReadout.textContent = defaultMedalNote;
+      medalReadout.classList.remove('lit');
+      return;
+    }
+    medalReadout.textContent = `${btn.dataset.comp} · ${btn.dataset.t}`;
+    medalReadout.classList.add('lit');
+  }
+
+  medalBtns.forEach((btn) => {
+    btn.addEventListener('pointerenter', () => showMedal(btn));
+    btn.addEventListener('focus', () => showMedal(btn));
+    btn.addEventListener('pointerleave', () => showMedal(lockedMedal));
+    btn.addEventListener('blur', () => showMedal(lockedMedal));
+    btn.addEventListener('click', () => {
+      lockedMedal = lockedMedal === btn ? null : btn;
+      showMedal(lockedMedal);
+    });
+  });
+
+  // Case Study Dialog for all 4 Work cards
+  const dialog = document.getElementById('caseDialog');
+  const caseCloseBtn = document.getElementById('caseCloseBtn');
+  const caseMeta = document.getElementById('caseMeta');
+  const caseBig = document.getElementById('caseBig');
+  const caseTitle = document.getElementById('caseTitle');
+  const caseRole = document.getElementById('caseRole');
+  const caseScope = document.getElementById('caseScope');
+  const caseProblem = document.getElementById('caseProblem');
+  const caseBuilt = document.getElementById('caseBuilt');
+  const caseImpact = document.getElementById('caseImpact');
+  const caseLinks = document.getElementById('caseLinks');
+
+  function openCaseStudy(id) {
+    const cs = caseStudiesById[id];
+    if (!cs || !dialog) return;
+    if (caseMeta) caseMeta.textContent = cs.meta;
+    if (caseBig) caseBig.textContent = cs.big;
+    if (caseTitle) caseTitle.textContent = cs.title;
+    if (caseRole) caseRole.textContent = cs.role;
+    if (caseScope) caseScope.textContent = cs.orgScope;
+    if (caseProblem) caseProblem.textContent = cs.problem;
+
+    if (caseBuilt) {
+      caseBuilt.innerHTML = '';
+      cs.built.forEach((line) => {
+        const li = document.createElement('li');
+        li.textContent = line;
+        caseBuilt.appendChild(li);
+      });
+    }
+    if (caseImpact) {
+      caseImpact.innerHTML = '';
+      cs.impact.forEach((line) => {
+        const li = document.createElement('li');
+        li.textContent = line;
+        caseImpact.appendChild(li);
+      });
+    }
+    if (caseLinks) {
+      caseLinks.innerHTML = '';
+      cs.links.forEach((lnk) => {
+        const a = document.createElement('a');
+        a.href = lnk.url;
+        a.target = '_blank';
+        a.rel = 'noopener';
+        a.textContent = `${lnk.label} ↗`;
+        caseLinks.appendChild(a);
+      });
+    }
+    dialog.showModal();
+  }
+
+  document.querySelectorAll('[data-case]').forEach((card) => {
+    card.addEventListener('click', () => openCaseStudy(card.dataset.case));
+  });
+  caseCloseBtn?.addEventListener('click', () => dialog?.close());
+  dialog?.addEventListener('click', (e) => {
+    if (e.target === dialog) dialog.close();
+  });
+
+  // Copy email button in contact section
+  document.getElementById('copyEmailBtn')?.addEventListener('click', () => {
+    window.__ayushCopyEmail?.();
+  });
 </script>

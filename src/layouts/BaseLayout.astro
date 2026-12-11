@@ -18,7 +18,7 @@ const {
   title = `${PROFILE.name} — ${PROFILE.role}`,
   description = PROFILE.metaDescription,
   ogType = 'website',
-  bodyClass = 'min-h-screen flex flex-col paper-grain',
+  bodyClass = 'min-h-screen flex flex-col',
 } = Astro.props;
 
 const normalizedPath = Astro.url.pathname === '/' ? '/' : Astro.url.pathname.replace(/\/+$/, '');
@@ -35,6 +35,15 @@ const personJsonLd = {
   jobTitle: 'Staff Software Engineer',
   worksFor: { '@type': 'Organization', name: 'Google' },
   alumniOf: { '@type': 'CollegeOrUniversity', name: 'Indian Institute of Technology, Roorkee' },
+  knowsAbout: [
+    'Production AI Platforms',
+    'Distributed Systems',
+    'Model Context Protocol (MCP)',
+    'AWS CDK',
+    'TypeScript',
+    'Python',
+    'React',
+  ],
   url: `https://${PROFILE.domain}`,
   image: avatarImageUrl.toString(),
   sameAs: [PROFILE.links.github, PROFILE.links.linkedin, PROFILE.links.wca],
@@ -57,7 +66,7 @@ const personJsonLd = {
     <link rel="canonical" href={canonicalUrl} />
     <link rel="alternate" type="application/rss+xml" title={`${PROFILE.name} — Writing`} href={rssUrl} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-    <meta name="theme-color" content="#fdfaf5" />
+    <meta name="theme-color" content="#f6f3ec" />
 
     <!-- Open Graph / Social -->
     <meta property="og:type" content={ogType} />
@@ -81,10 +90,8 @@ const personJsonLd = {
     <a href="#main-content" class="skip-link">Skip to main content</a>
     <slot />
 
-    <!-- Vercel Web Analytics (zero-config on Vercel) -->
     <Analytics />
 
-    <!-- Optional Cloudflare Web Analytics -->
     {
       cfToken && (
         <script

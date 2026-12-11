@@ -21,42 +21,84 @@ const { Content } = await render(post);
 <BaseLayout title={`${post.data.title} — ${PROFILE.name}`} description={post.data.description} ogType="article">
   <SiteHeader active="writing" />
 
-  <main id="main-content" class="flex-1 max-w-5xl w-full mx-auto px-5 sm:px-10 py-12">
-    <div class="max-w-3xl space-y-6">
-      <a
-        href="/writing"
-        class="inline-flex items-center gap-1.5 font-mono text-xs text-[var(--fg-subtle)] hover:text-[var(--accent)] transition-colors"
-      >
-        ← All writing
-      </a>
+  <div class="site-w flex-1 w-full flex flex-col">
+    <main id="main-content" class="post-main flex-1">
+      <a href="/writing" class="back-link">← All writing</a>
 
-      <article class="space-y-7">
-        <header class="space-y-2.5 rule-dotted-b pb-6">
-          <time
-            datetime={post.data.publishedAt.toISOString()}
-            class="font-mono text-xs uppercase tracking-[0.14em] text-[var(--accent)]"
-          >
-            {
-              post.data.publishedAt.toLocaleDateString('en-US', {
+      <article class="post-article">
+        <header class="post-header">
+          <div class="post-meta">
+            <time datetime={post.data.publishedAt.toISOString()}>
+              {post.data.publishedAt.toLocaleDateString('en-US', {
                 year: 'numeric',
                 month: 'long',
                 day: 'numeric',
-              })
-            }
-          </time>
-          <h1 class="font-editorial font-normal text-3xl sm:text-5xl leading-[1.05] tracking-[-0.025em] text-[var(--fg)]">
-            {post.data.title}
-          </h1>
-          <p class="text-[15.5px] text-[var(--fg-muted)] leading-relaxed">{post.data.description}</p>
+              })}
+            </time>
+            {post.data.tags.length > 0 && <span>· {post.data.tags.join(' · ')}</span>}
+          </div>
+          <h1>{post.data.title}</h1>
+          <p class="post-desc">{post.data.description}</p>
         </header>
 
-        <div class="space-y-4 text-[16px] leading-[1.7] text-[var(--fg-muted)] [&_h2]:font-editorial [&_h2]:text-2xl [&_h2]:text-[var(--fg)] [&_h2]:pt-5 [&_a]:text-[var(--accent)] [&_a]:underline [&_a]:underline-offset-4 [&_code]:font-mono [&_code]:text-xs [&_code]:px-1.5 [&_code]:py-0.5 [&_code]:bg-[var(--surface)] [&_code]:border [&_code]:border-[var(--border)]">
+        <div class="prose-article">
           <Content />
         </div>
       </article>
-    </div>
-  </main>
+    </main>
 
-  <SiteFooter />
+    <SiteFooter />
+  </div>
+
   <CommandPalette />
 </BaseLayout>
+
+<style>
+  .post-main {
+    padding: 40px 0 72px;
+    max-width: 72ch;
+  }
+
+  .back-link {
+    display: inline-block;
+    font: 500 12.5px var(--font-mono);
+    color: var(--faint);
+    margin-bottom: 28px;
+    transition: color 150ms ease;
+  }
+
+  .back-link:hover {
+    color: var(--accent);
+  }
+
+  .post-header {
+    padding-bottom: 24px;
+    margin-bottom: 32px;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .post-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    font: 500 12px var(--font-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--accent);
+    margin-bottom: 14px;
+  }
+
+  .post-header h1 {
+    font: 400 clamp(32px, 5vw, 52px)/1.06 var(--font-serif);
+    letter-spacing: -0.03em;
+    margin: 0 0 16px;
+    color: var(--fg);
+  }
+
+  .post-desc {
+    margin: 0;
+    font-size: 18px;
+    line-height: 1.55;
+    color: var(--muted);
+  }
+</style>
