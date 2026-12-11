@@ -2,36 +2,34 @@
 import { PROFILE } from '../data/profile';
 ---
 
-<footer id="contact" class="max-w-5xl w-full mx-auto px-5 sm:px-10 pb-10">
-  <div class="rule-dotted-t pt-8">
-    <div class="flex flex-col md:flex-row md:items-baseline justify-between gap-5">
-      <div class="space-y-1">
-        <div class="font-editorial text-xl text-[var(--fg)]">{PROFILE.name}</div>
-        <p class="font-mono text-xs text-[var(--fg-subtle)]">
-          Newsreader &amp; Inter · Built with Astro · {PROFILE.location}
-        </p>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-x-5 gap-y-2 font-mono text-xs text-[var(--fg-muted)] md:shrink-0">
-        <a href={`mailto:${PROFILE.email}`} class="editorial-link py-1.5 text-[var(--fg)]">
-          {PROFILE.email}
-        </a>
-        <a href={PROFILE.links.github} target="_blank" rel="noopener" class="py-1.5 hover:text-[var(--accent)] transition-colors">
-          GitHub
-        </a>
-        <a href={PROFILE.links.linkedin} target="_blank" rel="noopener" class="py-1.5 hover:text-[var(--accent)] transition-colors">
-          LinkedIn
-        </a>
-        <a href={PROFILE.links.wca} target="_blank" rel="noopener" class="py-1.5 hover:text-[var(--accent)] transition-colors">
-          WCA
-        </a>
-        <a href="/writing" class="py-1.5 hover:text-[var(--accent)] transition-colors">
-          Writing
-        </a>
-        <a href="/rss.xml" class="py-1.5 hover:text-[var(--accent)] transition-colors">
-          RSS
-        </a>
-      </div>
-    </div>
-  </div>
+<footer class="site-foot">
+  <span>© {new Date().getFullYear()} {PROFILE.name} · Bengaluru</span>
+  <nav class="site-foot-links" aria-label="Footer links">
+    <a href={PROFILE.links.github} target="_blank" rel="noopener">GitHub</a>
+    <a href={PROFILE.links.linkedin} target="_blank" rel="noopener">LinkedIn</a>
+    <a href={PROFILE.links.wca} target="_blank" rel="noopener">WCA</a>
+    <a href="/writing">Writing</a>
+    <a href="/rss.xml">RSS</a>
+  </nav>
+  <span id="real" aria-live="off">Bengaluru · IST</span>
 </footer>
+
+<script>
+  const realEl = document.getElementById('real');
+  function updateRealClock() {
+    if (!realEl) return;
+    try {
+      const t = new Date().toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false,
+      });
+      realEl.textContent = `really ${t} in Bengaluru right now`;
+    } catch {
+      // keep fallback
+    }
+  }
+  updateRealClock();
+  setInterval(updateRealClock, 30000);
+</script>

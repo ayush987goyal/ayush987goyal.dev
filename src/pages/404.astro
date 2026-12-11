@@ -1,0 +1,87 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import SiteHeader from '../components/SiteHeader.astro';
+import SiteFooter from '../components/SiteFooter.astro';
+import CommandPalette from '../components/CommandPalette.astro';
+import { PROFILE } from '../data/profile';
+---
+
+<BaseLayout
+  title={`404 — ${PROFILE.name}`}
+  description="That page isn't on this clock."
+>
+  <SiteHeader active="other" />
+
+  <div class="site-w flex-1 w-full flex flex-col">
+    <main id="main-content" class="notfound-main flex-1">
+      <div class="stamp"><b>404</b> Off the map</div>
+      <h1>This page isn’t on <em>today’s</em> clock.</h1>
+      <p class="notfound-lede">
+        The link may have moved in the recent redesign, or the URL has a typo.
+      </p>
+      <div class="notfound-actions">
+        <a class="nf-btn" href="/">Back to 09:00 →</a>
+        <a class="nf-btn ghost" href="/writing">Browse writing</a>
+      </div>
+    </main>
+
+    <SiteFooter />
+  </div>
+
+  <CommandPalette />
+</BaseLayout>
+
+<style>
+  .notfound-main {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    padding: 64px 0 80px;
+    min-height: 62vh;
+  }
+
+  .notfound-main h1 {
+    font: 400 clamp(38px, 6vw, 64px)/1.02 var(--font-serif);
+    letter-spacing: -0.03em;
+    margin: 0 0 18px;
+  }
+
+  .notfound-main h1 em {
+    color: var(--accent);
+    font-style: italic;
+  }
+
+  .notfound-lede {
+    font-size: 18px;
+    color: var(--muted);
+    max-width: 50ch;
+    margin: 0 0 28px;
+  }
+
+  .notfound-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  .nf-btn {
+    display: inline-flex;
+    align-items: center;
+    padding: 12px 20px;
+    border-radius: 999px;
+    background: var(--fg);
+    color: var(--bg);
+    font: 600 14.5px var(--font-sans);
+    transition: opacity 160ms ease;
+  }
+
+  .nf-btn:hover {
+    opacity: 0.9;
+  }
+
+  .nf-btn.ghost {
+    background: transparent;
+    color: var(--fg);
+    box-shadow: inset 0 0 0 1px var(--rule);
+  }
+</style>

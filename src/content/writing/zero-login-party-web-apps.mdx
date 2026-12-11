@@ -1,0 +1,86 @@
+---
+title: "Making zero-login party web apps feel native"
+description: "How I use iOS Safari switch haptics, Screen Wake Lock, byte-range offline audio, and Vercel-safe Service Workers to make single-phone game-night web apps feel like installed native apps."
+publishedAt: 2026-12-11
+draft: false
+tags: ["web", "pwa", "mobile", "engineering"]
+---
+
+When friends come over for game night, nobody wants to download an app from the App Store, create an account, or verify an email just to run a Dumb Charades timer or keep score in Judgement. The entire pitch of a game-night web app is **zero friction**: open a link, put one phone on the table, and play.
+
+The problem is that mobile browsers are quietly hostile to the exact things tabletop apps need. Screens dim halfway through a two-minute charades round. iOS Safari ignores `navigator.vibrate()`. Passing a phone across a couch guarantees someone will trigger pull-to-refresh mid-turn. And if you play on a flight or in a basement with spotty Wi-Fi, a standard Next.js app turns into a blank error screen.
+
+While building [Play Dumb Charades](https://playdumbcharades.vercel.app) ([source](https://github.com/ayush987goyal/dumb-charades-app)) and [Judgement Score Taker](https://v0-judgement-score-taker.vercel.app) ([source](https://github.com/ayush987goyal/judgement-score-taker)), I ran into each of these failure modes on real game nights. Here are the four browser-level patterns that made the biggest difference.
+
+## 1. Cross-platform haptics (including iOS Safari's Taptic Engine)
+
+In Dumb Charades, the actor holds the phone while trying to mime a movie title—they aren't staring at the countdown bar. A subtle 10-second heartbeat pulse before the buzzer makes the app feel physical.
+
+On Android, `navigator.vibrate(pattern)` handles custom pulse rhythms cleanly. On iOS, Safari still doesn't implement the Vibration API.
+
+Starting in iOS 17.4+, however, WebKit shipped native toggle-switch rendering for `<input type="checkbox" switch>`—and toggling one via its associated `<label>` fires a crisp hardware Taptic Engine click. The catch is that clicking the label programmatically moves DOM focus onto the hidden input, which can scroll the viewport or hijack keyboard focus on desktop.
+
+The fix in `lib/haptics.ts` creates a single off-screen `aria-hidden` switch once, triggers `label.click()`, and immediately hands focus back without scrolling:
+
+```ts
+const previouslyFocused = document.activeElement as HTMLElement | null;
+switchEls.label.click();
+
+if (document.activeElement === switchEls.input) {
+  switchEls.input.blur();
+  previouslyFocused?.focus?.({ preventScroll: true });
+}
+```
+
+Android gets full pattern vibrations (`[35, 40, 70]` on a correct guess, `[300, 100, 400]` on the buzzer); iOS Safari gets real hardware taps on every button press and countdown tick—zero native wrapper required.
+
+## 2. Screen Wake Lock + wall-clock timers
+
+Nothing breaks a round faster than the phone locking with 20 seconds left, or a timer freezing when someone briefly switches apps to answer a message.
+
+Two small choices fix both:
+
+- **Acquire Screen Wake Lock during active turns, and re-acquire on `visibilitychange`.** Browsers automatically release a `WakeLockSentinel` whenever the tab is backgrounded, so acquiring it once on mount isn't enough—you have to request it again as soon as `document.visibilityState === "visible"`.
+- **Store `endTimeMs`, never remaining seconds.** Instead of decrementing `timeRemaining` inside `setInterval(..., 1000)`, compute `Math.ceil((endTimeMs - Date.now()) / 1000)` on a 200ms tick and on `visibilitychange`. Even if the browser throttles background timers—or the user refreshes the page mid-round—the clock snaps straight back to the exact real remaining time.
+
+## 3. Offline Service Workers that don't brick Vercel deploys (or iOS audio)
+
+The fastest way to regret adding a Service Worker to a Vercel-hosted Next.js app is using Cache-First for HTML navigations: every time you ship a fix, returning players stay stuck on yesterday's bundle.
+
+Instead, both apps split caching into three lanes in `public/sw.js`:
+
+1. **HTML navigations → Network-First.** Online users always get the latest deployment and silently refresh the cached shell; offline requests (or `5xx` gateway errors, never `4xx`) fall back to the cached page.
+2. **`/_next/static/*` → unversioned Cache-First with bounded pruning.** Because Next.js content-hashes every JS, CSS, and font chunk, we never want a cache-version bump to evict lazy chunks needed by an already-open tab. On visit #1, a lightweight client registrar watches `PerformanceObserver` resource entries (plus pre-warms `use-sound`'s lazy `howler` chunk) and posts their URLs to the worker via `CACHE_URLS`, capped at 80 entries with LRU-style refresh.
+3. **Icons, manifest, and sound effects → Precached + Stale-While-Revalidate.**
+
+Then came the sneakiest iOS bug: **offline `<audio>` playback failed silently on Safari even when `/warning.mp3` and `/finish.mp3` were sitting right in `ASSETS_CACHE`.**
+
+Safari doesn't request audio files as a plain `200 OK`—it sends HTTP byte-range headers (`Range: bytes=0-1`, then subsequent chunks) and refuses to play an audio response that doesn't answer with `206 Partial Content` and valid `Content-Range` headers.
+
+To make offline buzzers reliable on iPhones, the Service Worker intercepts `Range` requests on cached audio, slices the cached `ArrayBuffer`, handles both standard (`bytes=start-end`) and suffix (`bytes=-N`) ranges, returns `416` on out-of-bounds spans, and synthesizes a proper `206 Partial Content` response:
+
+```js
+const sliced = buffer.slice(start, end + 1);
+const headers = new Headers(cachedResponse.headers);
+headers.set("Content-Range", `bytes ${start}-${end}/${totalLength}`);
+headers.set("Content-Length", String(sliced.byteLength));
+headers.set("Accept-Ranges", "bytes");
+
+return new Response(sliced, {
+  status: 206,
+  statusText: "Partial Content",
+  headers,
+});
+```
+
+Once that landed, airplane-mode rounds played every countdown beep and final buzzer identically to online play.
+
+## 4. Accidental-refresh persistence without surprise jumps
+
+Passing a phone around a noisy room means accidental back-swipes and refreshes *will* happen. Both apps persist the full live state—active movie, elapsed timer `endTimeMs`, partial round bids, and outcome toggles—into versioned `localStorage` entries with a strict runtime validator and an expiration TTL (12 hours for Dumb Charades, 24 hours for Judgement).
+
+One UX detail I ended up changing after dogfooding: **never auto-teleport the user straight back into an old session on page load.** Opening the app a week later and landing in someone else's half-finished game feels broken. Instead, opening the URL lands cleanly on Setup with a prominent **Resume Game** banner (plus recent player rosters in Judgement) so recovering from an accidental refresh takes one tap, while starting a fresh night stays effortless.
+
+---
+
+None of these techniques require a backend, a login screen, or an App Store review—just treating browser APIs with the same edge-case discipline you'd bring to a production system. If you want to poke at the implementations, both [dumb-charades-app](https://github.com/ayush987goyal/dumb-charades-app) and [judgement-score-taker](https://github.com/ayush987goyal/judgement-score-taker) are open source.

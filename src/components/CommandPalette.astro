@@ -1,5 +1,14 @@
 ---
+import { getCollection } from 'astro:content';
 import { PROFILE } from '../data/profile';
+
+const localPosts = (await getCollection('writing', ({ data }) => !data.draft))
+  .sort((a, b) => b.data.publishedAt.valueOf() - a.data.publishedAt.valueOf())
+  .map((post) => ({
+    label: post.data.title,
+    hint: 'Essay',
+    url: `/writing/${post.id}`,
+  }));
 ---
 
 <div
@@ -7,11 +16,11 @@ import { PROFILE } from '../data/profile';
   role="dialog"
   aria-modal="true"
   aria-label="Site navigation and quick search"
-  class="hidden fixed inset-0 z-50 flex items-start justify-center pt-16 sm:pt-24 px-4 bg-[#151311]/60 backdrop-blur-xs"
+  class="cmd-backdrop hidden"
 >
-  <div class="w-full max-w-md border border-[var(--border-strong)] bg-[var(--bg)] shadow-2xl overflow-hidden">
-    <div class="flex items-center gap-2.5 px-4 py-3.5 rule-dotted-b">
-      <span class="font-mono text-xs text-[var(--accent)]" aria-hidden="true">&gt;</span>
+  <div class="cmd-panel">
+    <div class="cmd-head">
+      <span class="cmd-caret" aria-hidden="true">&gt;</span>
       <input
         id="cmdInput"
         type="text"
@@ -19,43 +28,169 @@ import { PROFILE } from '../data/profile';
         aria-autocomplete="list"
         aria-expanded="true"
         aria-controls="cmdList"
-        aria-label="Filter chapters, links, or actions"
+        aria-label="Filter sections, writing, links, or actions"
         autocomplete="off"
-        placeholder="Jump to chapter, writing, or profile..."
-        class="w-full bg-transparent text-sm text-[var(--fg)] placeholder:text-[var(--fg-subtle)] focus:outline-none"
+        placeholder="Jump to section, essay, or profile..."
       />
-      <button
-        id="cmdCloseBtn"
-        type="button"
-        aria-label="Close navigation menu"
-        class="font-mono text-xs px-2 py-1 border border-[var(--border)] text-[var(--fg-subtle)] hover:text-[var(--fg)] hover:border-[var(--border-strong)] transition-colors cursor-pointer shrink-0"
-      >
+      <button id="cmdCloseBtn" type="button" aria-label="Close navigation menu" class="cmd-esc">
         ESC
       </button>
     </div>
-    <div
-      id="cmdList"
-      role="listbox"
-      aria-label="Navigation items"
-      class="p-1.5 max-h-80 overflow-y-auto divide-y divide-dotted divide-[var(--border)] text-xs"
-    ></div>
+    <div id="cmdList" role="listbox" aria-label="Navigation items" class="cmd-list"></div>
   </div>
 </div>
 
-<!-- Global accessible status toast (for Copy Email from anywhere) -->
-<div
-  id="globalToast"
-  role="status"
-  aria-live="polite"
-  aria-atomic="true"
-  class="pointer-events-none fixed bottom-5 right-5 z-50 translate-y-2 opacity-0 transition-all duration-200 px-3.5 py-2 border border-[var(--border-strong)] bg-[var(--bg)] text-[var(--fg)] font-mono text-xs shadow-lg"
-></div>
+<div id="globalToast" role="status" aria-live="polite" aria-atomic="true" class="site-toast"></div>
 
-<script define:vars={{ profile: PROFILE }}>
+<style is:global>
+  .cmd-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 60;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    padding: 72px 16px 16px;
+    background: rgba(10, 11, 16, 0.56);
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+  }
+
+  .cmd-backdrop.hidden {
+    display: none;
+  }
+
+  .cmd-panel {
+    width: 100%;
+    max-width: 480px;
+    border-radius: 16px;
+    border: 1px solid var(--rule);
+    background: var(--bg);
+    color: var(--fg);
+    box-shadow: 0 28px 64px -20px rgba(0, 0, 0, 0.55);
+    overflow: hidden;
+  }
+
+  .cmd-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 14px 16px;
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .cmd-caret {
+    font: 600 13px var(--font-mono);
+    color: var(--accent);
+  }
+
+  .cmd-head input {
+    width: 100%;
+    background: transparent;
+    border: 0;
+    color: var(--fg);
+    font: 14px var(--font-sans);
+  }
+
+  .cmd-head input::placeholder {
+    color: var(--faint);
+  }
+
+  .cmd-head input:focus {
+    outline: none;
+  }
+
+  .cmd-esc {
+    font: 500 11px var(--font-mono);
+    padding: 4px 8px;
+    border-radius: 6px;
+    border: 1px solid var(--rule);
+    background: var(--card);
+    color: var(--muted);
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .cmd-esc:hover {
+    color: var(--fg);
+  }
+
+  .cmd-list {
+    padding: 6px;
+    max-height: 360px;
+    overflow-y: auto;
+  }
+
+  .cmd-item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--muted);
+    font: 500 13.5px var(--font-sans);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .cmd-item.active,
+  .cmd-item:hover {
+    background: var(--card-hover);
+    color: var(--fg);
+  }
+
+  .cmd-item-hint {
+    font: 11.5px var(--font-mono);
+    color: var(--faint);
+    flex-shrink: 0;
+  }
+
+  .cmd-empty {
+    padding: 20px 12px;
+    text-align: center;
+    font: italic 15px var(--font-serif);
+    color: var(--faint);
+  }
+
+  .site-toast {
+    pointer-events: none;
+    position: fixed;
+    right: 20px;
+    bottom: 20px;
+    z-index: 70;
+    padding: 9px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--rule);
+    background: var(--fg);
+    color: var(--bg);
+    font: 500 12px var(--font-mono);
+    box-shadow: 0 12px 32px -10px rgba(0, 0, 0, 0.45);
+    opacity: 0;
+    transform: translateY(8px);
+    transition: opacity 180ms ease, transform 180ms ease;
+  }
+
+  .site-toast.show {
+    opacity: 1;
+    transform: translateY(0);
+  }
+</style>
+
+<script define:vars={{ profile: PROFILE, localPosts }}>
   const isHome = window.location.pathname === '/' || window.location.pathname === '';
   const goSection = (hash) => {
     if (isHome) {
-      window.location.hash = hash;
+      const target = document.querySelector(hash);
+      if (target) {
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        history.replaceState(null, '', hash);
+      } else {
+        window.location.hash = hash;
+      }
     } else {
       window.location.href = `/${hash}`;
     }
@@ -66,12 +201,10 @@ import { PROFILE } from '../data/profile';
     const toast = document.getElementById('globalToast');
     if (!toast) return;
     toast.textContent = message;
-    toast.classList.remove('opacity-0', 'translate-y-2');
-    toast.classList.add('opacity-100', 'translate-y-0');
+    toast.classList.add('show');
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
-      toast.classList.add('opacity-0', 'translate-y-2');
-      toast.classList.remove('opacity-100', 'translate-y-0');
+      toast.classList.remove('show');
     }, 2400);
   }
 
@@ -80,7 +213,7 @@ import { PROFILE } from '../data/profile';
     try {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
       await navigator.clipboard.writeText(email);
-      showToast(`Copied ${email} ✓`);
+      showToast(`Copied ${email}`);
       return true;
     } catch {
       showToast(`Email: ${email}`);
@@ -93,25 +226,30 @@ import { PROFILE } from '../data/profile';
   window.__ayushToast = showToast;
 
   const COMMANDS = [
-    { label: 'Home', hint: '/', action: () => (window.location.href = '/') },
-    { label: 'Career Ledger', hint: '#experience', action: () => goSection('#experience') },
-    { label: 'Open Source & Builds', hint: '#work', action: () => goSection('#work') },
-    { label: `Speedcubing (WCA ${profile.wcaId})`, hint: '#cubing', action: () => goSection('#cubing') },
-    { label: 'Writing & AWS Publications', hint: '/writing', action: () => (window.location.href = '/writing') },
-    { label: 'Contact & Colophon', hint: '#contact', action: () => goSection('#contact') },
+    { label: '09:00 · Home', hint: '/', action: () => (isHome ? goSection('#top') : (window.location.href = '/')) },
+    { label: '10:30 · At work (AI & platforms)', hint: '#work', action: () => goSection('#work') },
+    { label: '14:00 · The path here (Career)', hint: '#experience', action: () => goSection('#experience') },
+    { label: `20:30 · Speedcubing (WCA ${profile.wcaId})`, hint: '#cubing', action: () => goSection('#cubing') },
+    { label: '22:30 · Game-night builds', hint: '#builds', action: () => goSection('#builds') },
+    { label: '23:45 · Say hi (Contact)', hint: '#contact', action: () => goSection('#contact') },
+    { label: 'Writing & publications', hint: '/writing', action: () => (window.location.href = '/writing') },
+    ...localPosts.map((p) => ({
+      label: p.label,
+      hint: p.hint,
+      action: () => (window.location.href = p.url),
+    })),
     {
-      label: 'AWS ML Blog: Bedrock & MCP (2025)',
-      hint: 'External ↗',
-      action: () => window.open(profile.links.awsMlBlog, '_blank', 'noopener'),
-    },
-    {
-      label: `Copy Email (${profile.email})`,
+      label: `Copy email (${profile.email})`,
       hint: 'Clipboard',
       action: () => copyEmailReliable(),
     },
     { label: 'GitHub (@ayush987goyal)', hint: 'External ↗', action: () => window.open(profile.links.github, '_blank', 'noopener') },
     { label: 'LinkedIn', hint: 'External ↗', action: () => window.open(profile.links.linkedin, '_blank', 'noopener') },
     { label: `WCA Profile (${profile.wcaId})`, hint: 'External ↗', action: () => window.open(profile.links.wca, '_blank', 'noopener') },
+    { label: 'AWS ML Blog: Bedrock & MCP (2025)', hint: 'External ↗', action: () => window.open(profile.links.awsMlBlog, '_blank', 'noopener') },
+    { label: 'Construct Hub: verdaccio-service-construct', hint: 'External ↗', action: () => window.open(profile.links.verdaccioConstruct, '_blank', 'noopener') },
+    { label: 'Construct Hub: umami-analytics-construct', hint: 'External ↗', action: () => window.open(profile.links.umamiConstruct, '_blank', 'noopener') },
+    { label: 'RSS Feed', hint: '/rss.xml', action: () => (window.location.href = '/rss.xml') },
   ];
 
   const modal = document.getElementById('cmdModal');
@@ -129,7 +267,7 @@ import { PROFILE } from '../data/profile';
     list.innerHTML = '';
     if (!filtered.length) {
       input.removeAttribute('aria-activedescendant');
-      list.innerHTML = '<div class="px-3 py-5 text-center font-editorial italic text-sm text-[var(--fg-subtle)]">No matching chapters</div>';
+      list.innerHTML = '<div class="cmd-empty">No matching destinations</div>';
       return;
     }
     filtered.forEach((cmd, idx) => {
@@ -140,12 +278,13 @@ import { PROFILE } from '../data/profile';
       btn.setAttribute('role', 'option');
       const isActive = idx === activeIndex;
       btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
-      btn.className = `w-full flex items-center justify-between px-3 py-2.5 text-left transition-colors cursor-pointer ${
-        isActive
-          ? 'bg-[var(--surface)] text-[var(--fg)]'
-          : 'text-[var(--fg-muted)] hover:bg-[var(--surface)] hover:text-[var(--fg)]'
-      }`;
-      btn.innerHTML = `<span class="font-medium">${cmd.label}</span><span class="font-mono text-xs text-[var(--fg-subtle)]">${cmd.hint}</span>`;
+      btn.className = `cmd-item${isActive ? ' active' : ''}`;
+      const labelSpan = document.createElement('span');
+      labelSpan.textContent = cmd.label;
+      const hintSpan = document.createElement('span');
+      hintSpan.className = 'cmd-item-hint';
+      hintSpan.textContent = cmd.hint;
+      btn.append(labelSpan, hintSpan);
       btn.addEventListener('pointerenter', () => {
         if (activeIndex !== idx) {
           activeIndex = idx;

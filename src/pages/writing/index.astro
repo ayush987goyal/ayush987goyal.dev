@@ -13,83 +13,173 @@ const posts = (await getCollection('writing', ({ data }) => !data.draft)).sort(
 
 <BaseLayout
   title={`Writing — ${PROFILE.name}`}
-  description={`Official AWS publications and open-source features involving ${PROFILE.name}.`}
+  description={`Engineering essays, AWS publications, and open-source features by ${PROFILE.name}.`}
 >
   <SiteHeader active="writing" />
 
-  <main id="main-content" class="flex-1 max-w-5xl w-full mx-auto px-5 sm:px-10 py-12 sm:py-16 space-y-12">
-    <div class="max-w-3xl space-y-3 rule-dotted-b pb-6">
-      <div class="font-mono text-xs uppercase tracking-[0.16em] text-[var(--accent)]">
-        Publications &amp; Features
-      </div>
-      <h1 class="font-editorial font-normal text-4xl sm:text-5xl tracking-[-0.025em] text-[var(--fg)]">
-        Writing
-      </h1>
-      <p class="text-[15.5px] text-[var(--fg-muted)] leading-relaxed">
-        Official AWS blog publications and open-source features covering AI agent tooling, Model Context Protocol, and AWS CDK.
-      </p>
-    </div>
+  <div class="site-w flex-1 w-full flex flex-col">
+    <main id="main-content" class="writing-main flex-1">
+      <header class="writing-hero">
+        <div class="stamp"><b>Writing</b> Notes &amp; publications</div>
+        <h1>Essays, field notes &amp; <em>published</em> work.</h1>
+        <p class="writing-lede">
+          Engineering notes from building production AI platforms, AWS CDK infrastructure, and zero-login mobile web apps—plus official AWS blog publications.
+        </p>
+      </header>
 
-    <!-- Official / External Publications & Features -->
-    <section class="max-w-3xl space-y-4">
-      <div class="font-mono text-xs uppercase tracking-[0.16em] text-[var(--fg-subtle)]">
-        Publications &amp; Features
-      </div>
-      <ul class="divide-y divide-dotted divide-[var(--border-dotted)] rule-dotted-t rule-dotted-b">
-        {
-          PUBLISHED_WRITING.map((item) => (
-            <li class="py-6">
-              <a href={item.url} target="_blank" rel="noopener" class="block group space-y-2">
-                <div class="flex flex-wrap items-baseline justify-between gap-2 font-mono text-xs uppercase tracking-[0.12em]">
-                  <span class="text-[var(--accent)]">{item.venue} · {item.role}</span>
-                  <span class="text-[var(--fg-subtle)]">{item.date} · External ↗</span>
-                </div>
-                <h2 class="font-editorial font-normal text-2xl sm:text-[26px] leading-snug text-balance text-[var(--fg)] group-hover:text-[var(--accent)] transition-colors">
-                  {item.title}
-                </h2>
-                <p class="text-[14.5px] text-[var(--fg-muted)] leading-relaxed">{item.summary}</p>
-              </a>
-            </li>
-          ))
-        }
-      </ul>
-    </section>
-
-    <!-- Local Notes & Dispatches (renders once local posts exist) -->
-    {
-      posts.length > 0 && (
-        <section class="max-w-3xl space-y-4">
-          <div class="font-mono text-xs uppercase tracking-[0.16em] text-[var(--fg-subtle)]">
-            Notes &amp; Dispatches
-          </div>
-          <ul class="divide-y divide-dotted divide-[var(--border-dotted)] rule-dotted-t rule-dotted-b">
+      {posts.length > 0 && (
+        <section class="writing-sec">
+          <div class="stamp"><b>Essays</b> On this site</div>
+          <ul class="writing-list">
             {posts.map((post) => (
-              <li class="py-5">
-                <a href={`/writing/${post.id}`} class="block group space-y-1.5">
-                  <div class="flex flex-col sm:flex-row sm:items-baseline justify-between gap-1">
-                    <h2 class="font-editorial font-normal text-2xl text-[var(--fg)] group-hover:text-[var(--accent)] transition-colors">
-                      {post.data.title}
-                    </h2>
-                    <time
-                      datetime={post.data.publishedAt.toISOString()}
-                      class="font-mono text-xs text-[var(--fg-subtle)] shrink-0"
-                    >
+              <li>
+                <a href={`/writing/${post.id}`} class="writing-card">
+                  <div class="writing-meta">
+                    <span>
+                      {post.data.tags.slice(0, 3).join(' · ') || 'Engineering'}
+                    </span>
+                    <time datetime={post.data.publishedAt.toISOString()}>
                       {post.data.publishedAt.toLocaleDateString('en-US', {
                         year: 'numeric',
                         month: 'short',
+                        day: 'numeric',
                       })}
                     </time>
                   </div>
-                  <p class="text-sm text-[var(--fg-muted)] leading-relaxed">{post.data.description}</p>
+                  <h2>{post.data.title}</h2>
+                  <p>{post.data.description}</p>
+                  <span class="writing-read">Read essay →</span>
                 </a>
               </li>
             ))}
           </ul>
         </section>
-      )
-    }
-  </main>
+      )}
 
-  <SiteFooter />
+      <section class="writing-sec">
+        <div class="stamp"><b>Elsewhere</b> AWS blogs &amp; features</div>
+        <ul class="writing-list">
+          {PUBLISHED_WRITING.map((item) => (
+            <li>
+              <a href={item.url} target="_blank" rel="noopener" class="writing-card">
+                <div class="writing-meta">
+                  <span class="writing-venue">{item.venue} · {item.role}</span>
+                  <span>{item.date} · External ↗</span>
+                </div>
+                <h2>{item.title}</h2>
+                <p>{item.summary}</p>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </section>
+    </main>
+
+    <SiteFooter />
+  </div>
+
   <CommandPalette />
 </BaseLayout>
+
+<style>
+  .writing-main {
+    padding: 48px 0 64px;
+    display: grid;
+    gap: 56px;
+  }
+
+  .writing-hero h1 {
+    font: 400 clamp(38px, 6vw, 64px)/1.02 var(--font-serif);
+    letter-spacing: -0.03em;
+    margin: 0 0 18px;
+  }
+
+  .writing-hero h1 em {
+    color: var(--accent);
+    font-style: italic;
+  }
+
+  .writing-lede {
+    font-size: 18px;
+    color: var(--muted);
+    max-width: 58ch;
+    margin: 0;
+  }
+
+  .writing-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    gap: 14px;
+  }
+
+  .writing-card {
+    display: block;
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 16px;
+    padding: 24px 26px;
+    transition: transform 200ms ease, background-color 200ms ease, border-color 200ms ease;
+  }
+
+  .writing-card:hover {
+    transform: translateY(-2px);
+    background: var(--card-hover);
+    border-color: color-mix(in srgb, var(--fg) 26%, var(--bg));
+  }
+
+  .writing-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 8px;
+    font: 500 12px var(--font-mono);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--faint);
+    margin-bottom: 10px;
+  }
+
+  .writing-venue {
+    color: var(--accent);
+  }
+
+  .writing-card h2 {
+    font: 400 clamp(22px, 3vw, 28px)/1.2 var(--font-serif);
+    letter-spacing: -0.02em;
+    color: var(--fg);
+    margin: 0 0 10px;
+    transition: color 160ms ease;
+  }
+
+  .writing-card:hover h2 {
+    color: var(--accent);
+  }
+
+  .writing-card p {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.65;
+    color: var(--muted);
+    max-width: 66ch;
+  }
+
+  .writing-read {
+    display: inline-block;
+    margin-top: 14px;
+    font: 500 12.5px var(--font-mono);
+    color: var(--accent);
+  }
+
+  @media (max-width: 800px) {
+    .writing-main {
+      padding: 32px 0 48px;
+      gap: 40px;
+    }
+
+    .writing-card {
+      padding: 20px;
+    }
+  }
+</style>
