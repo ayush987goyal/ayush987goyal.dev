@@ -1,9 +1,8 @@
 ---
-import '@fontsource-variable/newsreader/opsz.css';
-import '@fontsource-variable/newsreader/opsz-italic.css';
-import '@fontsource-variable/inter';
-import '@fontsource-variable/jetbrains-mono';
+import '../styles/fonts.css';
 import '../styles/global.css';
+import newsreaderNormalUrl from '../assets/fonts/newsreader-latin-normal.woff2?url';
+import interUrl from '../assets/fonts/inter-latin.woff2?url';
 import Analytics from '@vercel/analytics/astro';
 import { PROFILE } from '../data/profile';
 
@@ -67,6 +66,8 @@ const personJsonLd = {
     <link rel="alternate" type="application/rss+xml" title={`${PROFILE.name} — Writing`} href={rssUrl} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="theme-color" content="#f6f3ec" />
+    <link rel="preload" as="font" type="font/woff2" href={newsreaderNormalUrl} crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href={interUrl} crossorigin />
 
     <!-- Open Graph / Social -->
     <meta property="og:type" content={ogType} />
