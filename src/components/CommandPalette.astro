@@ -186,7 +186,8 @@ const localPosts = (await getCollection('writing', ({ data }) => !data.draft))
     if (isHome) {
       const target = document.querySelector(hash);
       if (target) {
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
         history.replaceState(null, '', hash);
       } else {
         window.location.hash = hash;
