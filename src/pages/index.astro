@@ -85,6 +85,8 @@ const caseStudiesById = Object.fromEntries(
     },
   ])
 );
+
+const caseStudiesJson = JSON.stringify(caseStudiesById).replace(/</g, '\\u003c');
 ---
 
 <BaseLayout bodyClass="oneday">
@@ -110,7 +112,7 @@ const caseStudiesById = Object.fromEntries(
         return (
           <button
             type="button"
-            class="hbar"
+            class:list={['hbar', { on: h === 9 }]}
             data-h={h}
             data-n={n}
             data-tip={tip}
@@ -389,6 +391,8 @@ const caseStudiesById = Object.fromEntries(
     </div>
   </dialog>
 
+  <script is:inline type="application/json" id="caseStudiesData" set:html={caseStudiesJson} />
+
   <CommandPalette />
 </BaseLayout>
 
@@ -481,6 +485,7 @@ const caseStudiesById = Object.fromEntries(
   .oneday .sun {
     width: 116px;
     height: 116px;
+    transform: translateY(10vh);
   }
 
   .oneday .sun::before {
@@ -540,6 +545,12 @@ const caseStudiesById = Object.fromEntries(
     border-radius: 50%;
     background: radial-gradient(circle, #ffae5c 0 40%, #ff6328 70%, transparent 71%);
     pointer-events: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .oneday .sun {
+      transform: translateY(14vh);
+    }
   }
 
   .oneday .moon {
@@ -1571,12 +1582,34 @@ const caseStudiesById = Object.fromEntries(
   }
 </style>
 
-<script define:vars={{ caseStudiesById }}>
+<script>
+  interface CaseStudyLink {
+    label: string;
+    url: string;
+  }
+
+  interface CaseStudy {
+    big: string;
+    title: string;
+    meta: string;
+    role: string;
+    orgScope: string;
+    problem: string;
+    built: string[];
+    impact: string[];
+    links: CaseStudyLink[];
+  }
+
+  const IST_OFFSET_MS = 19_800_000;
   const root = document.body;
   const docEl = document.documentElement;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const stars = document.getElementById('stars');
-  if (stars) {
+  let starsPopulated = false;
+
+  function ensureStars() {
+    if (starsPopulated || !stars) return;
+    starsPopulated = true;
     const frag = document.createDocumentFragment();
     let seed = 0x51a7b3d9;
     const rand = () => {
@@ -1595,7 +1628,7 @@ const caseStudiesById = Object.fromEntries(
 
   // Smooth GPU-composited background stops; discrete foreground/accent theme phases snap cleanly
   // across WCAG luminance threshold (L = 0.179) so text never washes out to gray-on-gray during dusk.
-  const BG_STOPS = [
+  const BG_STOPS: ReadonlyArray<readonly [number, string]> = [
     [9, '#f6f3ec'],
     [15, '#f5ebda'],
     [17.2, '#f3d2a4'],
@@ -1604,19 +1637,20 @@ const caseStudiesById = Object.fromEntries(
     [20.3, '#0e1220'],
     [24, '#090b11'],
   ];
-  const BG_RGB = BG_STOPS.map(([, hex]) => [
+  const BG_RGB: ReadonlyArray<readonly [number, number, number]> = BG_STOPS.map(([, hex]) => [
     parseInt(hex.slice(1, 3), 16),
     parseInt(hex.slice(3, 5), 16),
     parseInt(hex.slice(5, 7), 16),
   ]);
 
-  const toLinear = (c) => {
+  const toLinear = (c: number) => {
     const s = c / 255;
     return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
   };
-  const relLuminance = (r, g, b) => 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+  const relLuminance = (r: number, g: number, b: number) =>
+    0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
 
-  const secs = [...document.querySelectorAll('section[data-h]')];
+  const secs = [...document.querySelectorAll<HTMLElement>('section[data-h]')];
   const secHours = secs.map((s) => Number(s.dataset.h));
   const skyA = document.getElementById('skyA');
   const skyB = document.getElementById('skyB');
@@ -1628,17 +1662,17 @@ const caseStudiesById = Object.fromEntries(
   const railNow = document.getElementById('railNow');
   const railLbl = document.getElementById('railLbl');
   const pillNow = document.getElementById('pillNow');
-  const histBtns = [...document.querySelectorAll('#hist .hbar')];
+  const histBtns = [...document.querySelectorAll<HTMLButtonElement>('#hist .hbar')];
   const histBtnByHour = new Map(histBtns.map((btn) => [Number(btn.dataset.h), btn]));
   const themeMeta = document.querySelector('meta[name="theme-color"]');
-  const fmt = (h) =>
+  const fmt = (h: number) =>
     `${String(Math.floor(h) % 24).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
 
   // Cached section geometry — recomputed only on init, font load, resize, and details.all toggle
   let cachedVh = window.innerHeight;
   let cachedVw = window.innerWidth;
   let cachedMaxScroll = 1;
-  const cachedTriggers = new Array(secs.length).fill(0);
+  const cachedTriggers = new Array<number>(secs.length).fill(0);
 
   let prevStopIdx = -1;
   let prevT = '';
@@ -1650,11 +1684,11 @@ const caseStudiesById = Object.fromEntries(
   let prevMoonOp = '';
   let prevMoonTf = '';
   let prevStarsOp = '';
-  let prevFormatted = '';
+  let prevFormatted = '09:00';
   let prevLbl = 'IST · at work';
-  let prevActiveHour = -1;
-  let prevActiveBtn = null;
-  let idleTimer = 0;
+  let prevActiveHour = 9;
+  let prevActiveBtn: HTMLButtonElement | null = histBtnByHour.get(9) ?? null;
+  let idleTimer: ReturnType<typeof setTimeout> | 0 = 0;
   let isPhaseSnapping = false;
   let lastBgRgb = '#f6f3ec';
   let syncedBgRgb = '#f6f3ec';
@@ -1673,7 +1707,7 @@ const caseStudiesById = Object.fromEntries(
     }
   }
 
-  function hourAt() {
+  function hourAt(): number {
     const y = window.scrollY;
     if (y <= 2) return secHours[0] ?? 9;
     if (y >= cachedMaxScroll - 4) return secHours[secHours.length - 1] ?? 23.75;
@@ -1703,6 +1737,7 @@ const caseStudiesById = Object.fromEntries(
   let raf = 0;
   function paint() {
     raf = 0;
+    // Read layout metrics before writing any styles to prevent forced synchronous layout
     const h = hourAt();
 
     let i = 0;
@@ -1794,6 +1829,7 @@ const caseStudiesById = Object.fromEntries(
     }
 
     if (stars) {
+      if (h > 17.5) ensureStars();
       const starsOp = Math.min(1, Math.max(0, (h - 19) / 1.5)).toFixed(3);
       if (starsOp !== prevStarsOp) {
         prevStarsOp = starsOp;
@@ -1837,7 +1873,11 @@ const caseStudiesById = Object.fromEntries(
     });
   }
 
-  window.addEventListener('scroll', () => { raf ||= requestAnimationFrame(paint); }, { passive: true });
+  const schedulePaint = () => {
+    raf ||= requestAnimationFrame(paint);
+  };
+
+  window.addEventListener('scroll', schedulePaint, { passive: true });
   window.addEventListener('resize', onResize, { passive: true });
   document.querySelector('details.all')?.addEventListener('toggle', () => {
     measureLayout();
@@ -1850,13 +1890,15 @@ const caseStudiesById = Object.fromEntries(
       paint();
     });
   }
-  measureLayout();
-  paint();
+  requestAnimationFrame(() => {
+    measureLayout();
+    paint();
+  });
 
   // Interactive left-rail commit histogram: hover/focus shows exact commits & repos, click jumps to nearest section
   const railTip = document.getElementById('railTip');
   const defaultTipHtml = railTip ? railTip.innerHTML : '';
-  const setTip = (text) => {
+  const setTip = (text?: string | null) => {
     if (!railTip) return;
     if (!text) {
       railTip.innerHTML = defaultTipHtml;
@@ -1866,24 +1908,15 @@ const caseStudiesById = Object.fromEntries(
   };
 
   function markRealBengaluruHour() {
-    try {
-      const hourStr = new Intl.DateTimeFormat('en-US', {
-        timeZone: 'Asia/Kolkata',
-        hour: 'numeric',
-        hourCycle: 'h23',
-      }).format(new Date());
-      const istHour = Number(hourStr);
-      histBtns.forEach((btn) => btn.classList.toggle('is-real-now', Number(btn.dataset.h) === istHour));
-    } catch {
-      // ignore
-    }
+    const istHour = new Date(Date.now() + IST_OFFSET_MS).getUTCHours();
+    histBtns.forEach((btn) => btn.classList.toggle('is-real-now', Number(btn.dataset.h) === istHour));
   }
   markRealBengaluruHour();
 
   const histEl = document.getElementById('hist');
   histEl?.addEventListener('pointerleave', () => setTip(null));
   histEl?.addEventListener('focusout', (e) => {
-    if (!histEl.contains(e.relatedTarget)) setTip(null);
+    if (!(e.relatedTarget instanceof Node) || !histEl.contains(e.relatedTarget)) setTip(null);
   });
 
   histBtns.forEach((btn) => {
@@ -1906,12 +1939,12 @@ const caseStudiesById = Object.fromEntries(
   });
 
   // Interactive WCA medal readout (zero edge-clipping on mobile + works cleanly on touch & desktop)
-  const medalBtns = [...document.querySelectorAll('.strip .m')];
+  const medalBtns = [...document.querySelectorAll<HTMLButtonElement>('.strip .m')];
   const medalReadout = document.getElementById('medalReadout');
   const defaultMedalNote = medalReadout?.textContent ?? '';
-  let lockedMedal = null;
+  let lockedMedal: HTMLButtonElement | null = null;
 
-  function showMedal(btn) {
+  function showMedal(btn: HTMLButtonElement | null) {
     if (!medalReadout) return;
     medalBtns.forEach((m) => m.classList.toggle('active', m === btn));
     if (!btn) {
@@ -1934,8 +1967,8 @@ const caseStudiesById = Object.fromEntries(
     });
   });
 
-  // Case Study Dialog for all 4 Work cards
-  const dialog = document.getElementById('caseDialog');
+  // Case Study Dialog for all 4 Work cards (JSON lazily parsed on first click)
+  const dialog = document.getElementById('caseDialog') as HTMLDialogElement | null;
   const caseCloseBtn = document.getElementById('caseCloseBtn');
   const caseMeta = document.getElementById('caseMeta');
   const caseBig = document.getElementById('caseBig');
@@ -1947,9 +1980,19 @@ const caseStudiesById = Object.fromEntries(
   const caseImpact = document.getElementById('caseImpact');
   const caseLinks = document.getElementById('caseLinks');
 
-  function openCaseStudy(id) {
-    const cs = caseStudiesById[id];
-    if (!cs || !dialog) return;
+  let caseStudiesCache: Record<string, CaseStudy> | null = null;
+  function getCaseStudies(): Record<string, CaseStudy> {
+    if (!caseStudiesCache) {
+      const raw = document.getElementById('caseStudiesData')?.textContent;
+      caseStudiesCache = raw ? (JSON.parse(raw) as Record<string, CaseStudy>) : {};
+    }
+    return caseStudiesCache;
+  }
+
+  function openCaseStudy(id: string | undefined) {
+    if (!id || !dialog) return;
+    const cs = getCaseStudies()[id];
+    if (!cs) return;
     if (caseMeta) caseMeta.textContent = cs.meta;
     if (caseBig) caseBig.textContent = cs.big;
     if (caseTitle) caseTitle.textContent = cs.title;
@@ -1959,22 +2002,27 @@ const caseStudiesById = Object.fromEntries(
 
     if (caseBuilt) {
       caseBuilt.innerHTML = '';
+      const frag = document.createDocumentFragment();
       cs.built.forEach((line) => {
         const li = document.createElement('li');
         li.textContent = line;
-        caseBuilt.appendChild(li);
+        frag.appendChild(li);
       });
+      caseBuilt.appendChild(frag);
     }
     if (caseImpact) {
       caseImpact.innerHTML = '';
+      const frag = document.createDocumentFragment();
       cs.impact.forEach((line) => {
         const li = document.createElement('li');
         li.textContent = line;
-        caseImpact.appendChild(li);
+        frag.appendChild(li);
       });
+      caseImpact.appendChild(frag);
     }
     if (caseLinks) {
       caseLinks.innerHTML = '';
+      const frag = document.createDocumentFragment();
       cs.links.forEach((lnk) => {
         const a = document.createElement('a');
         const isInternal = lnk.url.startsWith('/');
@@ -1984,13 +2032,14 @@ const caseStudiesById = Object.fromEntries(
           a.rel = 'noopener';
         }
         a.textContent = `${lnk.label} ${isInternal ? '→' : '↗'}`;
-        caseLinks.appendChild(a);
+        frag.appendChild(a);
       });
+      caseLinks.appendChild(frag);
     }
     dialog.showModal();
   }
 
-  document.querySelectorAll('[data-case]').forEach((card) => {
+  document.querySelectorAll<HTMLElement>('[data-case]').forEach((card) => {
     card.addEventListener('click', () => openCaseStudy(card.dataset.case));
   });
   caseCloseBtn?.addEventListener('click', () => dialog?.close());

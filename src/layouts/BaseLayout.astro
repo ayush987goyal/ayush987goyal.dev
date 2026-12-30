@@ -3,7 +3,6 @@ import '../styles/fonts.css';
 import '../styles/global.css';
 import newsreaderNormalUrl from '../assets/fonts/newsreader-latin-normal.woff2?url';
 import interUrl from '../assets/fonts/inter-latin.woff2?url';
-import Analytics from '@vercel/analytics/astro';
 import { PROFILE } from '../data/profile';
 
 interface Props {
@@ -91,7 +90,7 @@ const personJsonLd = {
     <a href="#main-content" class="skip-link">Skip to main content</a>
     <slot />
 
-    <Analytics />
+    <script is:inline>if(!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname)){window.va=window.va||function(){(window.vaq=window.vaq||[]).push(arguments)};addEventListener('load',function(){setTimeout(function(){var s=document.createElement('script');s.async=s.defer=true;s.src='/_vercel/insights/script.js';document.head.appendChild(s)},0)},{once:true})}</script>
 
     {
       cfToken && (
