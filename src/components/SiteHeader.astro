@@ -13,6 +13,12 @@ const prefix = active === 'home' ? '' : '/';
 ---
 
 <header class:list={['site-top', { 'has-scroll-clock': showScrollClock }]}>
+  {showScrollClock && (
+    <div class="site-top-sky" aria-hidden="true">
+      <div class="site-top-sky-a" id="topSkyA"></div>
+      <div class="site-top-sky-b" id="topSkyB"></div>
+    </div>
+  )}
   <div class="site-top-inner">
     <a class="site-brand" href={active === 'home' ? '#top' : '/'}>
       <Image

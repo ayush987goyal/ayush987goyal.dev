@@ -253,6 +253,8 @@
 }
 
 .site-top-inner {
+  position: relative;
+  z-index: 1;
   max-width: 940px;
   margin: 0 auto;
   padding: 0 32px;
@@ -261,6 +263,41 @@
   justify-content: space-between;
   align-items: center;
   gap: 16px;
+}
+
+.site-top-sky {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: -1;
+  opacity: 0.94;
+  contain: strict;
+}
+
+.site-top-sky-a,
+.site-top-sky-b {
+  position: absolute;
+  inset: 0;
+}
+
+.site-top-sky-a {
+  background: #f6f3ec;
+}
+
+.site-top-sky-b {
+  background: #f5ebda;
+  opacity: 0;
+  will-change: opacity;
+}
+
+.oneday .site-top {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  overflow: hidden;
+  isolation: isolate;
+  border-bottom: 1px solid var(--header-rule);
+  transition: none;
 }
 
 .site-brand {
@@ -280,6 +317,11 @@
   object-fit: cover;
   object-position: center top;
   border: 1px solid var(--rule);
+  contain: layout paint;
+}
+
+.oneday .site-brand img {
+  border-color: rgba(128, 128, 128, 0.22);
 }
 
 .site-nav {
@@ -350,7 +392,7 @@
 
 .cmd-trigger:hover {
   color: var(--fg);
-  border-color: color-mix(in srgb, var(--fg) 30%, var(--bg));
+  border-color: color-mix(in srgb, var(--fg) 30%, transparent);
   background: var(--card-hover);
 }
 
@@ -442,8 +484,10 @@ details > summary::-webkit-details-marker {
   html {
     scroll-behavior: auto;
   }
-  * {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
+  *,
+  *::before,
+  *::after {
+    transition: none !important;
+    animation: none !important;
   }
 }
