@@ -1,4 +1,6 @@
 ---
+import { Image } from 'astro:assets';
+import avatarImg from '../assets/avatar-sm.webp';
 import { PROFILE } from '../data/profile';
 
 interface Props {
@@ -13,7 +15,18 @@ const prefix = active === 'home' ? '' : '/';
 <header class:list={['site-top', { 'has-scroll-clock': showScrollClock }]}>
   <div class="site-top-inner">
     <a class="site-brand" href={active === 'home' ? '#top' : '/'}>
-      <img src="/avatar-sm.webp" alt="" width="30" height="30" decoding="async" />
+      <Image
+        src={avatarImg}
+        alt=""
+        width={30}
+        height={30}
+        widths={[60, 90]}
+        sizes="30px"
+        format="webp"
+        quality={80}
+        loading="eager"
+        decoding="async"
+      />
       <span>{PROFILE.name}</span>
     </a>
 

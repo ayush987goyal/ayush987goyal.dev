@@ -1,3 +1,8 @@
+import type { ImageMetadata } from 'astro';
+import tfmScoreShot from '../assets/apps/tfm-score.webp';
+import dumbCharadesShot from '../assets/apps/dumb-charades.webp';
+import judgementShot from '../assets/apps/judgement.webp';
+
 export interface LiveApp {
   title: string;
   description: string;
@@ -5,7 +10,7 @@ export interface LiveApp {
   url: string;
   displayHost: string;
   repoUrl: string;
-  shot: string;
+  shot: ImageMetadata;
 }
 
 export interface PublishedWritingItem {
@@ -74,7 +79,7 @@ export const LIVE_APPS: LiveApp[] = [
     url: 'https://tfm-score.vercel.app',
     displayHost: 'tfm-score',
     repoUrl: 'https://github.com/ayush987goyal/terraforming-mars-score-calculator',
-    shot: '/apps/tfm-score.webp',
+    shot: tfmScoreShot,
   },
   {
     title: 'Play Dumb Charades',
@@ -84,7 +89,7 @@ export const LIVE_APPS: LiveApp[] = [
     url: 'https://playdumbcharades.vercel.app',
     displayHost: 'playdumbcharades',
     repoUrl: 'https://github.com/ayush987goyal/dumb-charades-app',
-    shot: '/apps/dumb-charades.webp',
+    shot: dumbCharadesShot,
   },
   {
     title: 'Judgement Score Taker',
@@ -94,6 +99,6 @@ export const LIVE_APPS: LiveApp[] = [
     url: 'https://v0-judgement-score-taker.vercel.app',
     displayHost: 'judgement',
     repoUrl: 'https://github.com/ayush987goyal/judgement-score-taker',
-    shot: '/apps/judgement.webp',
+    shot: judgementShot,
   },
 ];

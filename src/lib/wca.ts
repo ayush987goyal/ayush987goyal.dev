@@ -93,14 +93,13 @@ export async function getWcaProfile(wcaId: string): Promise<WcaSummary> {
   let raw: WcaApiPersonResponse = snapshot as unknown as WcaApiPersonResponse;
   let source: 'live' | 'snapshot' = 'snapshot';
 
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
   try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 5000);
     const res = await fetch(`https://www.worldcubeassociation.org/api/v0/persons/${wcaId}`, {
       headers: { Accept: 'application/json', 'User-Agent': 'ayush987goyal.dev/1.0' },
       signal: controller.signal,
     });
-    clearTimeout(timer);
     if (res.ok) {
       const json = (await res.json()) as WcaApiPersonResponse;
       if (json?.person?.wca_id && json?.personal_records) {
@@ -110,6 +109,8 @@ export async function getWcaProfile(wcaId: string): Promise<WcaSummary> {
     }
   } catch {
     // Graceful fallback to committed snapshot when offline or WCA API times out
+  } finally {
+    clearTimeout(timer);
   }
 
   const events: FormattedWcaEvent[] = Object.entries(raw.personal_records)

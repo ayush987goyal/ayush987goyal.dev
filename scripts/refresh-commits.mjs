@@ -32,8 +32,16 @@ async function fetchAllCommits(repo) {
   const all = [];
   let page = 1;
   while (true) {
-    const res = await fetch(`https://api.github.com/repos/${repo}/commits?per_page=100&page=${page}`, { headers });
-    if (!res.ok) throw new Error(`Failed fetching ${repo} page ${page}: HTTP ${res.status}`);
+    const res = await fetch(`https://api.github.com/repos/${repo}/commits?per_page=100&page=${page}`, {
+      headers,
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) {
+      const detail = (await res.text().catch(() => '')).slice(0, 200).trim();
+      throw new Error(
+        `Failed fetching ${repo} page ${page}: HTTP ${res.status}${detail ? ` (${detail})` : ''}`
+      );
+    }
     const batch = await res.json();
     if (!Array.isArray(batch) || batch.length === 0) break;
     all.push(...batch);
@@ -61,9 +69,14 @@ const byHourCounts = Array.from({ length: 24 }, () => new Map());
 let total = 0;
 let offClockCount = 0;
 
-for (const repo of REPOS) {
-  const shortName = repo.split('/')[1];
-  const commits = await fetchAllCommits(repo);
+const repoCommits = await Promise.all(
+  REPOS.map(async (repo) => ({
+    shortName: repo.split('/')[1],
+    commits: await fetchAllCommits(repo),
+  }))
+);
+
+for (const { shortName, commits } of repoCommits) {
   for (const c of commits) {
     const msg = (c.commit?.message ?? '').split('\n')[0];
     const authorName = c.commit?.author?.name ?? '';
