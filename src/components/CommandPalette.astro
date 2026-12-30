@@ -66,9 +66,8 @@ const cmdDataJson = JSON.stringify({
     align-items: flex-start;
     justify-content: center;
     padding: 72px 16px 16px;
-    background: rgba(10, 11, 16, 0.56);
-    backdrop-filter: blur(6px);
-    -webkit-backdrop-filter: blur(6px);
+    background: rgba(9, 11, 17, 0.72);
+    overscroll-behavior: contain;
   }
 
   .cmd-backdrop.hidden {
@@ -84,6 +83,7 @@ const cmdDataJson = JSON.stringify({
     color: var(--fg);
     box-shadow: 0 28px 64px -20px rgba(0, 0, 0, 0.55);
     overflow: hidden;
+    contain: layout style;
   }
 
   .cmd-head {
@@ -134,6 +134,8 @@ const cmdDataJson = JSON.stringify({
     padding: 6px;
     max-height: 360px;
     overflow-y: auto;
+    overscroll-behavior: contain;
+    contain: layout style;
   }
 
   .cmd-item {
@@ -219,6 +221,7 @@ const cmdDataJson = JSON.stringify({
   interface CommandItem {
     label: string;
     hint: string;
+    _search: string;
     action: () => void;
   }
 
@@ -253,12 +256,15 @@ const cmdDataJson = JSON.stringify({
   }
 
   const isHome = window.location.pathname === '/' || window.location.pathname === '';
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const goSection = (hash: string) => {
     if (isHome) {
       const target = document.querySelector(hash);
       if (target) {
-        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        target.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+        target.scrollIntoView({
+          behavior: reducedMotion.matches ? 'auto' : 'smooth',
+          block: 'start',
+        });
         history.replaceState(null, '', hash);
       } else {
         window.location.hash = hash;
@@ -301,7 +307,7 @@ const cmdDataJson = JSON.stringify({
   function getCommands(): CommandItem[] {
     if (!commandsCache) {
       const { email, wcaId, links, localPosts } = getCmdData();
-      commandsCache = [
+      const raw: Array<Omit<CommandItem, '_search'>> = [
         { label: '09:00 · Home', hint: '/', action: () => (isHome ? goSection('#top') : (window.location.href = '/')) },
         { label: '10:30 · At work (AI & platforms)', hint: '#work', action: () => goSection('#work') },
         { label: '14:00 · The path here (Career)', hint: '#experience', action: () => goSection('#experience') },
@@ -327,6 +333,10 @@ const cmdDataJson = JSON.stringify({
         { label: 'Construct Hub: umami-analytics-construct', hint: 'External ↗', action: () => window.open(links.umamiConstruct, '_blank', 'noopener') },
         { label: 'RSS Feed', hint: '/rss.xml', action: () => (window.location.href = '/rss.xml') },
       ];
+      commandsCache = raw.map((c) => ({
+        ...c,
+        _search: `${c.label} ${c.hint}`.toLowerCase(),
+      }));
     }
     return commandsCache;
   }
@@ -339,73 +349,124 @@ const cmdDataJson = JSON.stringify({
 
   let activeIndex = 0;
   let filtered: CommandItem[] = [];
+  let itemEls: HTMLButtonElement[] = [];
+  let isFullListRendered = false;
   let previousFocus: Element | null = null;
 
-  function render() {
+  function setActiveIndex(nextIdx: number, shouldScroll = false) {
+    if (!input) return;
+    const count = itemEls.length;
+    if (!count) {
+      activeIndex = 0;
+      input.removeAttribute('aria-activedescendant');
+      return;
+    }
+    const normalized = ((nextIdx % count) + count) % count;
+    const prevEl = itemEls[activeIndex];
+    if (prevEl && activeIndex !== normalized) {
+      prevEl.classList.remove('active');
+      prevEl.setAttribute('aria-selected', 'false');
+    }
+    activeIndex = normalized;
+    const nextEl = itemEls[activeIndex];
+    if (nextEl) {
+      nextEl.classList.add('active');
+      nextEl.setAttribute('aria-selected', 'true');
+      input.setAttribute('aria-activedescendant', nextEl.id);
+      if (shouldScroll) {
+        nextEl.scrollIntoView({ block: 'nearest' });
+      }
+    }
+  }
+
+  function renderList() {
     if (!list || !input) return;
-    list.innerHTML = '';
+    itemEls = [];
+    activeIndex = 0;
     if (!filtered.length) {
       input.removeAttribute('aria-activedescendant');
-      list.innerHTML = '<div class="cmd-empty">No matching destinations</div>';
+      const empty = document.createElement('div');
+      empty.className = 'cmd-empty';
+      empty.textContent = 'No matching destinations';
+      list.replaceChildren(empty);
       return;
     }
     const frag = document.createDocumentFragment();
-    filtered.forEach((cmd, idx) => {
+    for (let idx = 0; idx < filtered.length; idx++) {
+      const cmd = filtered[idx];
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.tabIndex = -1;
       btn.id = `cmd-opt-${idx}`;
+      btn.dataset.idx = String(idx);
       btn.setAttribute('role', 'option');
-      const isActive = idx === activeIndex;
+      const isActive = idx === 0;
       btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
-      btn.className = `cmd-item${isActive ? ' active' : ''}`;
+      btn.className = isActive ? 'cmd-item active' : 'cmd-item';
       const labelSpan = document.createElement('span');
       labelSpan.textContent = cmd.label;
       const hintSpan = document.createElement('span');
       hintSpan.className = 'cmd-item-hint';
       hintSpan.textContent = cmd.hint;
       btn.append(labelSpan, hintSpan);
-      btn.addEventListener('pointerenter', () => {
-        if (activeIndex !== idx) {
-          activeIndex = idx;
-          render();
-        }
-      });
-      btn.addEventListener('click', () => {
-        close();
-        cmd.action();
-      });
+      itemEls.push(btn);
       frag.appendChild(btn);
-    });
-    list.appendChild(frag);
+    }
+    list.replaceChildren(frag);
+    input.setAttribute('aria-activedescendant', itemEls[0].id);
+  }
 
-    const activeEl = document.getElementById(`cmd-opt-${activeIndex}`);
-    if (activeEl) {
-      input.setAttribute('aria-activedescendant', activeEl.id);
-      activeEl.scrollIntoView({ block: 'nearest' });
+  function preventBackdropScroll(e: Event) {
+    if (!list || !(e.target instanceof Node) || !list.contains(e.target)) {
+      e.preventDefault();
     }
   }
 
   function open() {
-    if (!modal || !input) return;
+    if (!modal || !input || !modal.classList.contains('hidden')) return;
     previousFocus = document.activeElement;
-    modal.classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
     input.value = '';
-    filtered = [...getCommands()];
-    activeIndex = 0;
-    render();
-    setTimeout(() => input.focus(), 10);
+    if (!isFullListRendered) {
+      filtered = getCommands();
+      renderList();
+      isFullListRendered = true;
+    } else {
+      setActiveIndex(0, false);
+    }
+    modal.classList.remove('hidden');
+    if (list) list.scrollTop = 0;
+    modal.addEventListener('wheel', preventBackdropScroll, { passive: false });
+    modal.addEventListener('touchmove', preventBackdropScroll, { passive: false });
+    input.focus({ preventScroll: true });
   }
 
   function close() {
-    if (!modal) return;
+    if (!modal || modal.classList.contains('hidden')) return;
     modal.classList.add('hidden');
-    document.body.style.overflow = '';
+    modal.removeEventListener('wheel', preventBackdropScroll);
+    modal.removeEventListener('touchmove', preventBackdropScroll);
     if (previousFocus instanceof HTMLElement) {
-      previousFocus.focus();
+      previousFocus.focus({ preventScroll: true });
     }
   }
+
+  list?.addEventListener('pointerover', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('button.cmd-item[data-idx]') : null;
+    if (!btn) return;
+    const idx = Number(btn.dataset.idx);
+    if (idx !== activeIndex) {
+      setActiveIndex(idx, false);
+    }
+  });
+
+  list?.addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('button.cmd-item[data-idx]') : null;
+    if (!btn) return;
+    const cmd = filtered[Number(btn.dataset.idx)];
+    if (!cmd) return;
+    close();
+    cmd.action();
+  });
 
   openBtn?.addEventListener('click', open);
   closeBtn?.addEventListener('click', close);
@@ -415,11 +476,16 @@ const cmdDataJson = JSON.stringify({
 
   input?.addEventListener('input', () => {
     const q = input.value.trim().toLowerCase();
-    filtered = getCommands().filter(
-      (c) => c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q)
-    );
-    activeIndex = 0;
-    render();
+    const all = getCommands();
+    if (!q) {
+      filtered = all;
+      isFullListRendered = true;
+    } else {
+      filtered = all.filter((c) => c._search.includes(q));
+      isFullListRendered = false;
+    }
+    renderList();
+    if (list) list.scrollTop = 0;
   });
 
   window.addEventListener('keydown', (e) => {
@@ -448,12 +514,10 @@ const cmdDataJson = JSON.stringify({
       }
     } else if (e.key === 'ArrowDown') {
       e.preventDefault();
-      activeIndex = (activeIndex + 1) % Math.max(filtered.length, 1);
-      render();
+      setActiveIndex(activeIndex + 1, true);
     } else if (e.key === 'ArrowUp') {
       e.preventDefault();
-      activeIndex = (activeIndex - 1 + Math.max(filtered.length, 1)) % Math.max(filtered.length, 1);
-      render();
+      setActiveIndex(activeIndex - 1, true);
     } else if (e.key === 'Enter' && document.activeElement !== closeBtn && filtered[activeIndex]) {
       e.preventDefault();
       const cmd = filtered[activeIndex];

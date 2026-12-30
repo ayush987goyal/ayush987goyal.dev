@@ -615,7 +615,7 @@ const caseStudiesJson = JSON.stringify(caseStudiesById).replace(/</g, '\\u003c')
     flex-direction: column;
     gap: 8px;
     width: 176px;
-    padding: 72px 22px 72px 12px;
+    padding: 88px 22px 88px 12px;
     pointer-events: none;
     contain: layout style paint;
     will-change: transform;
@@ -642,13 +642,14 @@ const caseStudiesJson = JSON.stringify(caseStudiesById).replace(/</g, '\\u003c')
 
   .oneday .rail .rail-tip {
     position: absolute;
-    top: calc(100% - 62px);
+    top: calc(100% - 78px);
     left: 12px;
     width: 152px;
+    height: 78px;
     white-space: normal;
     word-break: break-word;
     pointer-events: none;
-    contain: layout style;
+    contain: strict;
   }
 
   .oneday .hist {
@@ -656,6 +657,7 @@ const caseStudiesJson = JSON.stringify(caseStudiesById).replace(/</g, '\\u003c')
     flex-direction: column;
     gap: 0;
     margin-top: 2px;
+    pointer-events: auto;
   }
 
   .oneday .hist .hbar {
@@ -696,6 +698,7 @@ const caseStudiesJson = JSON.stringify(caseStudiesById).replace(/</g, '\\u003c')
     height: 5px;
     border-radius: 3px;
     background: var(--rule);
+    transform: scaleY(1);
     transition: background-color 140ms ease, transform 140ms ease;
     transform-origin: left center;
   }
@@ -1110,6 +1113,7 @@ const caseStudiesJson = JSON.stringify(caseStudiesById).replace(/</g, '\\u003c')
     background: var(--mc);
     box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25), inset 0 2px 0 rgba(255, 255, 255, 0.4);
     cursor: pointer;
+    transform: scale(1);
     transition: transform 140ms ease, box-shadow 140ms ease;
   }
 
@@ -1368,14 +1372,15 @@ const caseStudiesJson = JSON.stringify(caseStudiesById).replace(/</g, '\\u003c')
   }
 
   dialog.case-dialog::backdrop {
-    background: rgba(9, 11, 17, 0.62);
-    backdrop-filter: blur(6px);
+    background: rgba(9, 11, 17, 0.74);
   }
 
   .case-shell {
     padding: 20px 24px 22px;
     overflow-y: auto;
     max-height: min(90vh, 800px);
+    contain: layout style;
+    overscroll-behavior: contain;
   }
 
   .case-top {
@@ -1898,12 +1903,16 @@ const caseStudiesJson = JSON.stringify(caseStudiesById).replace(/</g, '\\u003c')
   // Interactive left-rail commit histogram: hover/focus shows exact commits & repos, click jumps to nearest section
   const railTip = document.getElementById('railTip');
   const defaultTipHtml = railTip ? railTip.innerHTML : '';
+  let currentTip: string | null = null;
   const setTip = (text?: string | null) => {
     if (!railTip) return;
-    if (!text) {
+    const next = text || null;
+    if (next === currentTip) return;
+    currentTip = next;
+    if (!next) {
       railTip.innerHTML = defaultTipHtml;
     } else {
-      railTip.textContent = text;
+      railTip.textContent = next;
     }
   };
 
@@ -1914,61 +1923,88 @@ const caseStudiesJson = JSON.stringify(caseStudiesById).replace(/</g, '\\u003c')
   markRealBengaluruHour();
 
   const histEl = document.getElementById('hist');
-  histEl?.addEventListener('pointerleave', () => setTip(null));
+  histEl?.addEventListener('pointerover', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('.hbar') : null;
+    if (btn) setTip(btn.dataset.tip);
+  });
+  histEl?.addEventListener('pointerout', (e) => {
+    if (!(e.relatedTarget instanceof Node) || !histEl.contains(e.relatedTarget)) setTip(null);
+  });
+  histEl?.addEventListener('focusin', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('.hbar') : null;
+    if (btn) setTip(btn.dataset.tip);
+  });
   histEl?.addEventListener('focusout', (e) => {
     if (!(e.relatedTarget instanceof Node) || !histEl.contains(e.relatedTarget)) setTip(null);
   });
-
-  histBtns.forEach((btn) => {
-    btn.addEventListener('pointerenter', () => setTip(btn.dataset.tip));
-    btn.addEventListener('focus', () => setTip(btn.dataset.tip));
-    btn.addEventListener('click', () => {
-      const clickedH = Number(btn.dataset.h);
-      const targetH = clickedH === 0 ? 23.75 : clickedH;
-      let nearest = secs[0];
-      let bestDist = Infinity;
-      for (const s of secs) {
-        const d = Math.abs(Number(s.dataset.h) - targetH);
-        if (d < bestDist) {
-          bestDist = d;
-          nearest = s;
-        }
+  histEl?.addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('.hbar') : null;
+    if (!btn) return;
+    const clickedH = Number(btn.dataset.h);
+    const targetH = clickedH === 0 ? 23.75 : clickedH;
+    let nearest = secs[0];
+    let bestDist = Infinity;
+    for (const s of secs) {
+      const d = Math.abs(Number(s.dataset.h) - targetH);
+      if (d < bestDist) {
+        bestDist = d;
+        nearest = s;
       }
-      nearest?.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'start' });
-    });
+    }
+    nearest?.scrollIntoView({ behavior: reducedMotion.matches ? 'auto' : 'smooth', block: 'start' });
   });
 
   // Interactive WCA medal readout (zero edge-clipping on mobile + works cleanly on touch & desktop)
-  const medalBtns = [...document.querySelectorAll<HTMLButtonElement>('.strip .m')];
+  const medalStrip = document.querySelector('.strip');
   const medalReadout = document.getElementById('medalReadout');
   const defaultMedalNote = medalReadout?.textContent ?? '';
   let lockedMedal: HTMLButtonElement | null = null;
+  let activeMedal: HTMLButtonElement | null = null;
 
   function showMedal(btn: HTMLButtonElement | null) {
-    if (!medalReadout) return;
-    medalBtns.forEach((m) => m.classList.toggle('active', m === btn));
-    if (!btn) {
+    if (!medalReadout || btn === activeMedal) return;
+    if (activeMedal) activeMedal.classList.remove('active');
+    activeMedal = btn || null;
+    if (!activeMedal) {
       medalReadout.textContent = defaultMedalNote;
       medalReadout.classList.remove('lit');
       return;
     }
-    medalReadout.textContent = `${btn.dataset.comp} · ${btn.dataset.t}`;
+    activeMedal.classList.add('active');
+    medalReadout.textContent = `${activeMedal.dataset.comp} · ${activeMedal.dataset.t}`;
     medalReadout.classList.add('lit');
   }
 
-  medalBtns.forEach((btn) => {
-    btn.addEventListener('pointerenter', () => showMedal(btn));
-    btn.addEventListener('focus', () => showMedal(btn));
-    btn.addEventListener('pointerleave', () => showMedal(lockedMedal));
-    btn.addEventListener('blur', () => showMedal(lockedMedal));
-    btn.addEventListener('click', () => {
-      lockedMedal = lockedMedal === btn ? null : btn;
-      showMedal(lockedMedal);
-    });
+  medalStrip?.addEventListener('pointerover', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('.m') : null;
+    if (btn) showMedal(btn);
+  });
+  medalStrip?.addEventListener('pointerout', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('.m') : null;
+    if (!btn) return;
+    const nextBtn = e.relatedTarget instanceof Element ? e.relatedTarget.closest<HTMLButtonElement>('.m') : null;
+    if (!nextBtn) showMedal(lockedMedal);
+  });
+  medalStrip?.addEventListener('focusin', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('.m') : null;
+    if (btn) showMedal(btn);
+  });
+  medalStrip?.addEventListener('focusout', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('.m') : null;
+    if (!btn) return;
+    const nextBtn = e.relatedTarget instanceof Element ? e.relatedTarget.closest<HTMLButtonElement>('.m') : null;
+    if (!nextBtn) showMedal(lockedMedal);
+  });
+  medalStrip?.addEventListener('click', (e) => {
+    const btn = e.target instanceof Element ? e.target.closest<HTMLButtonElement>('.m') : null;
+    if (!btn) return;
+    lockedMedal = lockedMedal === btn ? null : btn;
+    showMedal(lockedMedal);
   });
 
   // Case Study Dialog for all 4 Work cards (JSON lazily parsed on first click)
   const dialog = document.getElementById('caseDialog') as HTMLDialogElement | null;
+  const caseShell = dialog?.querySelector<HTMLElement>('.case-shell') ?? null;
   const caseCloseBtn = document.getElementById('caseCloseBtn');
   const caseMeta = document.getElementById('caseMeta');
   const caseBig = document.getElementById('caseBig');
@@ -1979,6 +2015,7 @@ const caseStudiesJson = JSON.stringify(caseStudiesById).replace(/</g, '\\u003c')
   const caseBuilt = document.getElementById('caseBuilt');
   const caseImpact = document.getElementById('caseImpact');
   const caseLinks = document.getElementById('caseLinks');
+  let activeCaseId: string | null = null;
 
   let caseStudiesCache: Record<string, CaseStudy> | null = null;
   function getCaseStudies(): Record<string, CaseStudy> {
@@ -1993,54 +2030,56 @@ const caseStudiesJson = JSON.stringify(caseStudiesById).replace(/</g, '\\u003c')
     if (!id || !dialog) return;
     const cs = getCaseStudies()[id];
     if (!cs) return;
-    if (caseMeta) caseMeta.textContent = cs.meta;
-    if (caseBig) caseBig.textContent = cs.big;
-    if (caseTitle) caseTitle.textContent = cs.title;
-    if (caseRole) caseRole.textContent = cs.role;
-    if (caseScope) caseScope.textContent = cs.orgScope;
-    if (caseProblem) caseProblem.textContent = cs.problem;
+    if (activeCaseId !== id) {
+      activeCaseId = id;
+      if (caseMeta) caseMeta.textContent = cs.meta;
+      if (caseBig) caseBig.textContent = cs.big;
+      if (caseTitle) caseTitle.textContent = cs.title;
+      if (caseRole) caseRole.textContent = cs.role;
+      if (caseScope) caseScope.textContent = cs.orgScope;
+      if (caseProblem) caseProblem.textContent = cs.problem;
 
-    if (caseBuilt) {
-      caseBuilt.innerHTML = '';
-      const frag = document.createDocumentFragment();
-      cs.built.forEach((line) => {
-        const li = document.createElement('li');
-        li.textContent = line;
-        frag.appendChild(li);
-      });
-      caseBuilt.appendChild(frag);
-    }
-    if (caseImpact) {
-      caseImpact.innerHTML = '';
-      const frag = document.createDocumentFragment();
-      cs.impact.forEach((line) => {
-        const li = document.createElement('li');
-        li.textContent = line;
-        frag.appendChild(li);
-      });
-      caseImpact.appendChild(frag);
-    }
-    if (caseLinks) {
-      caseLinks.innerHTML = '';
-      const frag = document.createDocumentFragment();
-      cs.links.forEach((lnk) => {
-        const a = document.createElement('a');
-        const isInternal = lnk.url.startsWith('/');
-        a.href = lnk.url;
-        if (!isInternal) {
-          a.target = '_blank';
-          a.rel = 'noopener';
+      if (caseBuilt) {
+        const frag = document.createDocumentFragment();
+        for (const line of cs.built) {
+          const li = document.createElement('li');
+          li.textContent = line;
+          frag.appendChild(li);
         }
-        a.textContent = `${lnk.label} ${isInternal ? '→' : '↗'}`;
-        frag.appendChild(a);
-      });
-      caseLinks.appendChild(frag);
+        caseBuilt.replaceChildren(frag);
+      }
+      if (caseImpact) {
+        const frag = document.createDocumentFragment();
+        for (const line of cs.impact) {
+          const li = document.createElement('li');
+          li.textContent = line;
+          frag.appendChild(li);
+        }
+        caseImpact.replaceChildren(frag);
+      }
+      if (caseLinks) {
+        const frag = document.createDocumentFragment();
+        for (const lnk of cs.links) {
+          const a = document.createElement('a');
+          const isInternal = lnk.url.startsWith('/');
+          a.href = lnk.url;
+          if (!isInternal) {
+            a.target = '_blank';
+            a.rel = 'noopener';
+          }
+          a.textContent = `${lnk.label} ${isInternal ? '→' : '↗'}`;
+          frag.appendChild(a);
+        }
+        caseLinks.replaceChildren(frag);
+      }
     }
     dialog.showModal();
+    if (caseShell) caseShell.scrollTop = 0;
   }
 
-  document.querySelectorAll<HTMLElement>('[data-case]').forEach((card) => {
-    card.addEventListener('click', () => openCaseStudy(card.dataset.case));
+  document.querySelector('.grid2')?.addEventListener('click', (e) => {
+    const card = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-case]') : null;
+    if (card) openCaseStudy(card.dataset.case);
   });
   caseCloseBtn?.addEventListener('click', () => dialog?.close());
   dialog?.addEventListener('click', (e) => {
