@@ -9,6 +9,20 @@ const localPosts = (await getCollection('writing', ({ data }) => !data.draft))
     hint: 'Essay',
     url: `/writing/${post.id}`,
   }));
+
+const cmdDataJson = JSON.stringify({
+  email: PROFILE.email,
+  wcaId: PROFILE.wcaId,
+  links: {
+    github: PROFILE.links.github,
+    linkedin: PROFILE.links.linkedin,
+    wca: PROFILE.links.wca,
+    awsMlBlog: PROFILE.links.awsMlBlog,
+    verdaccioConstruct: PROFILE.links.verdaccioConstruct,
+    umamiConstruct: PROFILE.links.umamiConstruct,
+  },
+  localPosts,
+}).replace(/</g, '\\u003c');
 ---
 
 <div
@@ -41,6 +55,7 @@ const localPosts = (await getCollection('writing', ({ data }) => !data.draft))
 </div>
 
 <div id="globalToast" role="status" aria-live="polite" aria-atomic="true" class="site-toast"></div>
+<script is:inline type="application/json" id="cmdData" set:html={cmdDataJson} />
 
 <style is:global>
   .cmd-backdrop {
@@ -180,9 +195,65 @@ const localPosts = (await getCollection('writing', ({ data }) => !data.draft))
   }
 </style>
 
-<script define:vars={{ profile: PROFILE, localPosts }}>
+<script>
+  interface CmdPost {
+    label: string;
+    hint: string;
+    url: string;
+  }
+
+  interface CmdData {
+    email: string;
+    wcaId: string;
+    links: {
+      github: string;
+      linkedin: string;
+      wca: string;
+      awsMlBlog: string;
+      verdaccioConstruct: string;
+      umamiConstruct: string;
+    };
+    localPosts: CmdPost[];
+  }
+
+  interface CommandItem {
+    label: string;
+    hint: string;
+    action: () => void;
+  }
+
+  declare global {
+    interface Window {
+      __ayushCopyEmail?: () => Promise<boolean>;
+      __ayushToast?: (message: string) => void;
+    }
+  }
+
+  let cmdDataCache: CmdData | null = null;
+  function getCmdData(): CmdData {
+    if (!cmdDataCache) {
+      const raw = document.getElementById('cmdData')?.textContent;
+      cmdDataCache = raw
+        ? (JSON.parse(raw) as CmdData)
+        : {
+            email: '',
+            wcaId: '',
+            links: {
+              github: '',
+              linkedin: '',
+              wca: '',
+              awsMlBlog: '',
+              verdaccioConstruct: '',
+              umamiConstruct: '',
+            },
+            localPosts: [],
+          };
+    }
+    return cmdDataCache;
+  }
+
   const isHome = window.location.pathname === '/' || window.location.pathname === '';
-  const goSection = (hash) => {
+  const goSection = (hash: string) => {
     if (isHome) {
       const target = document.querySelector(hash);
       if (target) {
@@ -197,20 +268,20 @@ const localPosts = (await getCollection('writing', ({ data }) => !data.draft))
     }
   };
 
-  let toastTimer = null;
-  function showToast(message) {
+  let toastTimer: number | null = null;
+  function showToast(message: string) {
     const toast = document.getElementById('globalToast');
     if (!toast) return;
     toast.textContent = message;
     toast.classList.add('show');
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
+    if (toastTimer !== null) clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => {
       toast.classList.remove('show');
     }, 2400);
   }
 
-  async function copyEmailReliable() {
-    const email = profile.email;
+  async function copyEmailReliable(): Promise<boolean> {
+    const { email } = getCmdData();
     try {
       if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
       await navigator.clipboard.writeText(email);
@@ -226,42 +297,49 @@ const localPosts = (await getCollection('writing', ({ data }) => !data.draft))
   window.__ayushCopyEmail = copyEmailReliable;
   window.__ayushToast = showToast;
 
-  const COMMANDS = [
-    { label: '09:00 · Home', hint: '/', action: () => (isHome ? goSection('#top') : (window.location.href = '/')) },
-    { label: '10:30 · At work (AI & platforms)', hint: '#work', action: () => goSection('#work') },
-    { label: '14:00 · The path here (Career)', hint: '#experience', action: () => goSection('#experience') },
-    { label: `20:30 · Speedcubing (WCA ${profile.wcaId})`, hint: '#cubing', action: () => goSection('#cubing') },
-    { label: '22:30 · Game-night builds', hint: '#builds', action: () => goSection('#builds') },
-    { label: '23:45 · Say hi (Contact)', hint: '#contact', action: () => goSection('#contact') },
-    { label: 'Writing & publications', hint: '/writing', action: () => (window.location.href = '/writing') },
-    ...localPosts.map((p) => ({
-      label: p.label,
-      hint: p.hint,
-      action: () => (window.location.href = p.url),
-    })),
-    {
-      label: `Copy email (${profile.email})`,
-      hint: 'Clipboard',
-      action: () => copyEmailReliable(),
-    },
-    { label: 'GitHub (@ayush987goyal)', hint: 'External ↗', action: () => window.open(profile.links.github, '_blank', 'noopener') },
-    { label: 'LinkedIn', hint: 'External ↗', action: () => window.open(profile.links.linkedin, '_blank', 'noopener') },
-    { label: `WCA Profile (${profile.wcaId})`, hint: 'External ↗', action: () => window.open(profile.links.wca, '_blank', 'noopener') },
-    { label: 'AWS ML Blog: Bedrock & MCP (2025)', hint: 'External ↗', action: () => window.open(profile.links.awsMlBlog, '_blank', 'noopener') },
-    { label: 'Construct Hub: verdaccio-service-construct', hint: 'External ↗', action: () => window.open(profile.links.verdaccioConstruct, '_blank', 'noopener') },
-    { label: 'Construct Hub: umami-analytics-construct', hint: 'External ↗', action: () => window.open(profile.links.umamiConstruct, '_blank', 'noopener') },
-    { label: 'RSS Feed', hint: '/rss.xml', action: () => (window.location.href = '/rss.xml') },
-  ];
+  let commandsCache: CommandItem[] | null = null;
+  function getCommands(): CommandItem[] {
+    if (!commandsCache) {
+      const { email, wcaId, links, localPosts } = getCmdData();
+      commandsCache = [
+        { label: '09:00 · Home', hint: '/', action: () => (isHome ? goSection('#top') : (window.location.href = '/')) },
+        { label: '10:30 · At work (AI & platforms)', hint: '#work', action: () => goSection('#work') },
+        { label: '14:00 · The path here (Career)', hint: '#experience', action: () => goSection('#experience') },
+        { label: `20:30 · Speedcubing (WCA ${wcaId})`, hint: '#cubing', action: () => goSection('#cubing') },
+        { label: '22:30 · Game-night builds', hint: '#builds', action: () => goSection('#builds') },
+        { label: '23:45 · Say hi (Contact)', hint: '#contact', action: () => goSection('#contact') },
+        { label: 'Writing & publications', hint: '/writing', action: () => (window.location.href = '/writing') },
+        ...localPosts.map((p) => ({
+          label: p.label,
+          hint: p.hint,
+          action: () => (window.location.href = p.url),
+        })),
+        {
+          label: `Copy email (${email})`,
+          hint: 'Clipboard',
+          action: () => void copyEmailReliable(),
+        },
+        { label: 'GitHub (@ayush987goyal)', hint: 'External ↗', action: () => window.open(links.github, '_blank', 'noopener') },
+        { label: 'LinkedIn', hint: 'External ↗', action: () => window.open(links.linkedin, '_blank', 'noopener') },
+        { label: `WCA Profile (${wcaId})`, hint: 'External ↗', action: () => window.open(links.wca, '_blank', 'noopener') },
+        { label: 'AWS ML Blog: Bedrock & MCP (2025)', hint: 'External ↗', action: () => window.open(links.awsMlBlog, '_blank', 'noopener') },
+        { label: 'Construct Hub: verdaccio-service-construct', hint: 'External ↗', action: () => window.open(links.verdaccioConstruct, '_blank', 'noopener') },
+        { label: 'Construct Hub: umami-analytics-construct', hint: 'External ↗', action: () => window.open(links.umamiConstruct, '_blank', 'noopener') },
+        { label: 'RSS Feed', hint: '/rss.xml', action: () => (window.location.href = '/rss.xml') },
+      ];
+    }
+    return commandsCache;
+  }
 
   const modal = document.getElementById('cmdModal');
-  const input = document.getElementById('cmdInput');
+  const input = document.getElementById('cmdInput') as HTMLInputElement | null;
   const list = document.getElementById('cmdList');
   const openBtn = document.getElementById('openCmdBtn');
   const closeBtn = document.getElementById('cmdCloseBtn');
 
   let activeIndex = 0;
-  let filtered = [...COMMANDS];
-  let previousFocus = null;
+  let filtered: CommandItem[] = [];
+  let previousFocus: Element | null = null;
 
   function render() {
     if (!list || !input) return;
@@ -271,6 +349,7 @@ const localPosts = (await getCollection('writing', ({ data }) => !data.draft))
       list.innerHTML = '<div class="cmd-empty">No matching destinations</div>';
       return;
     }
+    const frag = document.createDocumentFragment();
     filtered.forEach((cmd, idx) => {
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -296,8 +375,9 @@ const localPosts = (await getCollection('writing', ({ data }) => !data.draft))
         close();
         cmd.action();
       });
-      list.appendChild(btn);
+      frag.appendChild(btn);
     });
+    list.appendChild(frag);
 
     const activeEl = document.getElementById(`cmd-opt-${activeIndex}`);
     if (activeEl) {
@@ -312,7 +392,7 @@ const localPosts = (await getCollection('writing', ({ data }) => !data.draft))
     modal.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
     input.value = '';
-    filtered = [...COMMANDS];
+    filtered = [...getCommands()];
     activeIndex = 0;
     render();
     setTimeout(() => input.focus(), 10);
@@ -322,7 +402,7 @@ const localPosts = (await getCollection('writing', ({ data }) => !data.draft))
     if (!modal) return;
     modal.classList.add('hidden');
     document.body.style.overflow = '';
-    if (previousFocus && typeof previousFocus.focus === 'function') {
+    if (previousFocus instanceof HTMLElement) {
       previousFocus.focus();
     }
   }
@@ -333,9 +413,9 @@ const localPosts = (await getCollection('writing', ({ data }) => !data.draft))
     if (e.target === modal) close();
   });
 
-  input?.addEventListener('input', (e) => {
-    const q = e.target.value.trim().toLowerCase();
-    filtered = COMMANDS.filter(
+  input?.addEventListener('input', () => {
+    const q = input.value.trim().toLowerCase();
+    filtered = getCommands().filter(
       (c) => c.label.toLowerCase().includes(q) || c.hint.toLowerCase().includes(q)
     );
     activeIndex = 0;
@@ -354,7 +434,7 @@ const localPosts = (await getCollection('writing', ({ data }) => !data.draft))
       e.preventDefault();
       close();
     } else if (e.key === 'Tab') {
-      const focusables = [input, closeBtn].filter(Boolean);
+      const focusables = [input, closeBtn].filter((el): el is HTMLElement => Boolean(el));
       if (focusables.length) {
         const first = focusables[0];
         const last = focusables[focusables.length - 1];

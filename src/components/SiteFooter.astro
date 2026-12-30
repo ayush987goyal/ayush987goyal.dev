@@ -15,21 +15,42 @@ import { PROFILE } from '../data/profile';
 </footer>
 
 <script>
+  const IST_OFFSET_MS = 19_800_000;
   const realEl = document.getElementById('real');
-  function updateRealClock() {
-    if (!realEl) return;
-    try {
-      const t = new Date().toLocaleTimeString('en-IN', {
-        timeZone: 'Asia/Kolkata',
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      });
-      realEl.textContent = `really ${t} in Bengaluru right now`;
-    } catch {
-      // keep fallback
-    }
+
+  if (realEl) {
+    let timer: number | undefined;
+
+    const updateRealClock = () => {
+      const d = new Date(Date.now() + IST_OFFSET_MS);
+      const hh = String(d.getUTCHours()).padStart(2, '0');
+      const mm = String(d.getUTCMinutes()).padStart(2, '0');
+      realEl.textContent = `really ${hh}:${mm} in Bengaluru right now`;
+    };
+
+    const start = () => {
+      if (timer === undefined) {
+        timer = window.setInterval(updateRealClock, 30_000);
+      }
+    };
+
+    const stop = () => {
+      if (timer !== undefined) {
+        clearInterval(timer);
+        timer = undefined;
+      }
+    };
+
+    updateRealClock();
+    if (!document.hidden) start();
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        stop();
+      } else {
+        updateRealClock();
+        start();
+      }
+    });
   }
-  updateRealClock();
-  setInterval(updateRealClock, 30000);
 </script>
