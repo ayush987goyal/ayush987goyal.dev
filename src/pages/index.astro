@@ -1,4 +1,5 @@
 ---
+import { Image } from 'astro:assets';
 import { getCollection } from 'astro:content';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import SiteHeader from '../components/SiteHeader.astro';
@@ -311,7 +312,18 @@ const caseStudiesById = Object.fromEntries(
             <article class="app">
               <a class="phone-link" href={app.url} target="_blank" rel="noopener" aria-label={`Open ${app.title} live app`}>
                 <div class="phone">
-                  <img src={app.shot} alt={`${app.title} active screen on a phone`} loading="lazy" width="300" height="569" />
+                  <Image
+                    src={app.shot}
+                    alt={`${app.title} active screen on a phone`}
+                    widths={[260, 520, 600]}
+                    sizes="(max-width: 800px) 252px, 257px"
+                    width={300}
+                    height={569}
+                    format="webp"
+                    quality={80}
+                    loading="lazy"
+                    decoding="async"
+                  />
                 </div>
               </a>
               <h3>
