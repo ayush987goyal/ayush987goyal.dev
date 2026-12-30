@@ -1,9 +1,9 @@
 @import "tailwindcss";
 
 @theme {
-  --font-serif: "Newsreader Variable", "Iowan Old Style", "Palatino Linotype", Georgia, Cambria, serif;
-  --font-sans: "Inter Variable", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-serif: "Newsreader Variable", "Newsreader Fallback", "Iowan Old Style", "Palatino Linotype", Georgia, Cambria, serif;
+  --font-sans: "Inter Variable", "Inter Fallback", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono Fallback", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 :root {
@@ -97,7 +97,7 @@
 
 /* Shared section stamp divider */
 .stamp {
-  font: 500 12.5px var(--font-mono);
+  font: 500 12.5px/1.32 var(--font-mono);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--faint);
@@ -263,7 +263,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 12px 20px;
-  font: 12.5px var(--font-mono);
+  font: 12.5px/1.32 var(--font-mono);
   color: var(--faint);
 }
 

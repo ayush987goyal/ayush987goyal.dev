@@ -9,6 +9,11 @@ export default defineConfig({
   trailingSlash: 'never',
   integrations: [mdx(), sitemap()],
   vite: {
+    build: {
+      // Never base64-inline .woff2 fonts into render-blocking CSS, while preserving
+      // Astro's default 4 KB inlining for small per-page CSS/JS chunks.
+      assetsInlineLimit: (filePath) => (filePath.endsWith('.woff2') ? false : undefined),
+    },
     plugins: [tailwindcss()],
   },
 });
