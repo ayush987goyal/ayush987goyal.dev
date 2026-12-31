@@ -1,34 +1,127 @@
 {
-  "generatedAt": "2026-12-11",
+  "generatedAt": "2026-12-31",
   "repos": [
     "ayush987goyal/dumb-charades-app",
     "ayush987goyal/judgement-score-taker",
+    "ayush987goyal/phase10-score-taker",
     "ayush987goyal/terraforming-mars-score-calculator",
+    "ayush987goyal/anime-filler-skipper",
     "ayush987goyal/ayush987goyal.dev",
     "ayush987goyal/umami-analytics-construct",
     "ayush987goyal/verdaccio-service-construct"
   ],
-  "hours": [1, 0, 0, 0, 0, 0, 0, 0, 6, 10, 11, 4, 6, 3, 5, 5, 15, 5, 16, 15, 1, 2, 3, 6],
-  "total": 114,
-  "offClockCount": 61,
-  "offClockPct": 54,
+  "hours": [
+    1,
+    0,
+    0,
+    1,
+    0,
+    0,
+    0,
+    0,
+    6,
+    11,
+    13,
+    4,
+    10,
+    3,
+    7,
+    16,
+    34,
+    20,
+    23,
+    15,
+    1,
+    3,
+    6,
+    8
+  ],
+  "total": 182,
+  "offClockCount": 77,
+  "offClockPct": 42,
   "byHourRepos": {
-    "0": ["ayush987goyal.dev"],
-    "8": ["dumb-charades-app"],
-    "9": ["dumb-charades-app", "umami-analytics-construct", "verdaccio-service-construct"],
-    "10": ["dumb-charades-app", "judgement-score-taker", "umami-analytics-construct", "verdaccio-service-construct"],
-    "11": ["umami-analytics-construct", "verdaccio-service-construct"],
-    "12": ["terraforming-mars-score-calculator", "umami-analytics-construct"],
-    "13": ["ayush987goyal.dev"],
-    "14": ["umami-analytics-construct", "judgement-score-taker"],
-    "15": ["verdaccio-service-construct", "dumb-charades-app", "ayush987goyal.dev", "umami-analytics-construct"],
-    "16": ["dumb-charades-app", "terraforming-mars-score-calculator", "verdaccio-service-construct", "ayush987goyal.dev", "umami-analytics-construct"],
-    "17": ["dumb-charades-app"],
-    "18": ["dumb-charades-app", "umami-analytics-construct", "verdaccio-service-construct", "ayush987goyal.dev"],
-    "19": ["dumb-charades-app", "verdaccio-service-construct"],
-    "20": ["ayush987goyal.dev"],
-    "21": ["ayush987goyal.dev"],
-    "22": ["dumb-charades-app"],
-    "23": ["dumb-charades-app", "umami-analytics-construct", "verdaccio-service-construct"]
+    "0": [
+      "ayush987goyal.dev"
+    ],
+    "3": [
+      "dumb-charades-app"
+    ],
+    "8": [
+      "dumb-charades-app"
+    ],
+    "9": [
+      "dumb-charades-app",
+      "umami-analytics-construct",
+      "verdaccio-service-construct"
+    ],
+    "10": [
+      "dumb-charades-app",
+      "umami-analytics-construct",
+      "judgement-score-taker",
+      "verdaccio-service-construct"
+    ],
+    "11": [
+      "umami-analytics-construct",
+      "verdaccio-service-construct"
+    ],
+    "12": [
+      "dumb-charades-app",
+      "terraforming-mars-score-calculator",
+      "umami-analytics-construct"
+    ],
+    "13": [
+      "ayush987goyal.dev"
+    ],
+    "14": [
+      "umami-analytics-construct",
+      "dumb-charades-app",
+      "judgement-score-taker"
+    ],
+    "15": [
+      "dumb-charades-app",
+      "anime-filler-skipper",
+      "verdaccio-service-construct",
+      "ayush987goyal.dev",
+      "umami-analytics-construct"
+    ],
+    "16": [
+      "dumb-charades-app",
+      "anime-filler-skipper",
+      "terraforming-mars-score-calculator",
+      "verdaccio-service-construct",
+      "ayush987goyal.dev",
+      "umami-analytics-construct"
+    ],
+    "17": [
+      "anime-filler-skipper",
+      "dumb-charades-app"
+    ],
+    "18": [
+      "dumb-charades-app",
+      "ayush987goyal.dev",
+      "umami-analytics-construct",
+      "verdaccio-service-construct"
+    ],
+    "19": [
+      "dumb-charades-app",
+      "verdaccio-service-construct"
+    ],
+    "20": [
+      "ayush987goyal.dev"
+    ],
+    "21": [
+      "ayush987goyal.dev"
+    ],
+    "22": [
+      "dumb-charades-app",
+      "ayush987goyal.dev",
+      "phase10-score-taker"
+    ],
+    "23": [
+      "dumb-charades-app",
+      "phase10-score-taker",
+      "umami-analytics-construct",
+      "verdaccio-service-construct"
+    ]
   }
 }

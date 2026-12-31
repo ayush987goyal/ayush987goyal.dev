@@ -14,7 +14,9 @@ import { resolve } from 'node:path';
 const REPOS = [
   'ayush987goyal/dumb-charades-app',
   'ayush987goyal/judgement-score-taker',
+  'ayush987goyal/phase10-score-taker',
   'ayush987goyal/terraforming-mars-score-calculator',
+  'ayush987goyal/anime-filler-skipper',
   'ayush987goyal/ayush987goyal.dev',
   'ayush987goyal/umami-analytics-construct',
   'ayush987goyal/verdaccio-service-construct',
