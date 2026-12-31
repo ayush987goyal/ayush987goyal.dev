@@ -5,7 +5,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import SiteFooter from '../components/SiteFooter.astro';
 import CommandPalette from '../components/CommandPalette.astro';
-import { LIVE_APPS, PROFILE, PUBLISHED_WRITING } from '../data/profile';
+import { ANIME_FILLER_SKIPPER, LIVE_APPS, PROFILE, PUBLISHED_WRITING } from '../data/profile';
 import {
   COMMIT_BY_HOUR_REPOS,
   COMMIT_HOURS,
@@ -72,7 +72,8 @@ const shortRepoLabel = (name: string) =>
     .replace('-score-taker', '')
     .replace('-service-construct', '')
     .replace('-analytics-construct', '')
-    .replace('-app', '');
+    .replace('-app', '')
+    .replace('anime-filler-skipper', 'filler-skipper');
 
 const caseStudiesById = Object.fromEntries(
   WORK_CARDS.map((c) => [
@@ -134,7 +135,7 @@ const caseStudiesJson = JSON.stringify(caseStudiesById).replace(/</g, '\\u003c')
         <h1>One day with me.<br /><em>Work</em> until six, then everything else.</h1>
         <p class="lede">
           I'm Ayush, a Staff Software Engineer at Google. After hours I'm a speedcuber with {medals.total} WCA medals, and I
-          build the apps my friends and I play with on game night.
+          build game-night apps and browser tools.
         </p>
         <div class="scrollhint">↓ scroll to move the sun</div>
       </section>
@@ -310,7 +311,7 @@ const caseStudiesJson = JSON.stringify(caseStudiesById).replace(/</g, '\\u003c')
         <div class="stamp"><b>22:30</b> Game night</div>
         <h2>When friends come over, the phone on the table is usually running something I built.</h2>
         <p class="lede">
-          One game you play, two scorekeepers for games we already own. No logins, phone first.{' '}
+          One game you play, three scorekeepers for games we already own. No logins, phone first.{' '}
           <a class="inline-essay" href="/writing/zero-login-party-web-apps">How I make them feel native →</a>
         </p>
         <div class="apps">
@@ -321,29 +322,88 @@ const caseStudiesJson = JSON.stringify(caseStudiesById).replace(/</g, '\\u003c')
                   <Image
                     src={app.shot}
                     alt={`${app.title} active screen on a phone`}
-                    widths={[260, 520, 600]}
-                    sizes="(max-width: 800px) 252px, 257px"
+                    widths={[160, 280, 440]}
+                    sizes="(max-width: 480px) 208px, 128px"
                     width={300}
                     height={569}
                     format="webp"
-                    quality={80}
+                    quality={82}
                     loading="lazy"
                     decoding="async"
                   />
                 </div>
               </a>
-              <h3>
-                <a href={app.url} target="_blank" rel="noopener">{app.title}</a>
-              </h3>
-              <p>{app.description}</p>
-              <div class="app-craft">{app.craft}</div>
-              <div class="app-links">
-                <a class="st" href={app.url} target="_blank" rel="noopener">● {app.displayHost} ↗</a>
-                <a class="src" href={app.repoUrl} target="_blank" rel="noopener">Source ↗</a>
+              <div class="app-body">
+                <h3>
+                  <a href={app.url} target="_blank" rel="noopener">{app.title}</a>
+                </h3>
+                <p>{app.description}</p>
+                <div class="app-craft">{app.craft}</div>
+                <div class="app-links">
+                  <a class="st" href={app.url} target="_blank" rel="noopener">● {app.displayHost} ↗</a>
+                  <a class="src" href={app.repoUrl} target="_blank" rel="noopener">Source ↗</a>
+                </div>
               </div>
             </article>
           ))}
         </div>
+      </section>
+
+      <section data-h="23.25" id="winding-down">
+        <div class="stamp"><b>23:15</b> Winding down</div>
+        <h2>One episode before bed—<br />minus the <em>77&#8209;episode</em> filler arc.</h2>
+        <p class="lede">
+          {ANIME_FILLER_SKIPPER.description}
+        </p>
+
+        <article class="ext-card">
+          <a
+            class="browser-link"
+            href={ANIME_FILLER_SKIPPER.releaseUrl}
+            target="_blank"
+            rel="noopener"
+            aria-label={`Download ${ANIME_FILLER_SKIPPER.title}`}
+          >
+            <div class="browser-shot">
+              <Image
+                src={ANIME_FILLER_SKIPPER.shot}
+                alt={ANIME_FILLER_SKIPPER.shotAlt}
+                widths={[560, 880, 1182]}
+                sizes="(max-width: 800px) calc(100vw - 40px), 838px"
+                width={1182}
+                height={657}
+                format="webp"
+                quality={86}
+                loading="lazy"
+                decoding="async"
+              />
+            </div>
+          </a>
+
+          <div class="ext-body">
+            <div class="ext-head">
+              <h3>
+                <a href={ANIME_FILLER_SKIPPER.repoUrl} target="_blank" rel="noopener">
+                  {ANIME_FILLER_SKIPPER.title}
+                </a>
+              </h3>
+              <div class="ext-links">
+                <a class="st" href={ANIME_FILLER_SKIPPER.releaseUrl} target="_blank" rel="noopener">
+                  ● {ANIME_FILLER_SKIPPER.releaseLabel} ↗
+                </a>
+                <a class="src" href={ANIME_FILLER_SKIPPER.repoUrl} target="_blank" rel="noopener">
+                  Source ↗
+                </a>
+              </div>
+            </div>
+
+            <ul class="ext-points">
+              {ANIME_FILLER_SKIPPER.highlights.map((pt) => <li>{pt}</li>)}
+            </ul>
+
+            <div class="ext-craft">{ANIME_FILLER_SKIPPER.craft}</div>
+          </div>
+        </article>
       </section>
 
       <section data-h="23.75" class="end" id="contact">
@@ -1211,28 +1271,41 @@ const caseStudiesJson = JSON.stringify(caseStudiesById).replace(/</g, '\\u003c')
     font-weight: 600;
   }
 
-  /* Game Night Apps */
+  /* Game Night Apps (2x2 horizontal phone cards) */
   .oneday .apps {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 26px;
-    margin-top: 32px;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 18px;
+    margin-top: 30px;
   }
 
   .oneday .app {
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: 138px minmax(0, 1fr);
+    gap: 18px;
+    align-items: stretch;
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 18px;
+    padding: 18px;
+    transition: background-color 200ms ease, border-color 200ms ease;
+  }
+
+  .oneday .app:hover {
+    background: var(--card-hover);
+    border-color: var(--rule-hover);
   }
 
   .oneday .phone-link {
     display: block;
+    align-self: center;
   }
 
   .oneday .phone {
     background: #050608;
-    border-radius: 30px;
-    padding: 9px;
-    box-shadow: 0 0 0 1px #2a2f3b, 0 30px 50px -24px rgba(0, 0, 0, 0.8);
+    border-radius: 20px;
+    padding: 6px;
+    box-shadow: 0 0 0 1px #2a2f3b, 0 22px 38px -18px rgba(0, 0, 0, 0.85);
     position: relative;
     transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
@@ -1240,12 +1313,12 @@ const caseStudiesJson = JSON.stringify(caseStudiesById).replace(/</g, '\\u003c')
   .oneday .phone::before {
     content: '';
     position: absolute;
-    top: 10px;
+    top: 7px;
     left: 50%;
-    width: 44px;
-    height: 10px;
-    margin-left: -22px;
-    border-radius: 10px;
+    width: 28px;
+    height: 6px;
+    margin-left: -14px;
+    border-radius: 6px;
     background: #050608;
     z-index: 1;
   }
@@ -1257,16 +1330,23 @@ const caseStudiesJson = JSON.stringify(caseStudiesById).replace(/</g, '\\u003c')
     aspect-ratio: 300 / 569;
     object-fit: cover;
     object-position: top;
-    border-radius: 22px;
+    border-radius: 15px;
   }
 
   .oneday .phone-link:hover .phone {
-    transform: translateY(-6px) rotate(-1deg);
+    transform: translateY(-4px) rotate(-1deg);
+  }
+
+  .oneday .app-body {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
   }
 
   .oneday .app h3 {
-    margin: 18px 0 4px;
-    font-size: 16.5px;
+    margin: 2px 0 6px;
+    font-size: 16px;
+    line-height: 1.25;
     font-weight: 600;
   }
 
@@ -1276,43 +1356,139 @@ const caseStudiesJson = JSON.stringify(caseStudiesById).replace(/</g, '\\u003c')
 
   .oneday .app p {
     margin: 0;
-    font-size: 14px;
+    font-size: 13.5px;
     line-height: 1.55;
     color: var(--muted);
     flex: 1;
   }
 
   .oneday .app-craft {
-    margin-top: 10px;
-    font: 11.5px/1.45 var(--font-mono);
+    margin-top: 12px;
+    font: 11px/1.45 var(--font-mono);
     color: var(--faint);
   }
 
   .oneday .app-links {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 14px;
+    gap: 8px 14px;
     margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px solid var(--rule);
     font: 12px var(--font-mono);
   }
 
-  .oneday .app .st {
+  .oneday .app .st,
+  .oneday .ext-links .st {
     color: var(--G);
   }
 
-  .oneday .app .st:hover {
+  .oneday .app .st:hover,
+  .oneday .ext-links .st:hover {
     text-decoration: underline;
     text-underline-offset: 4px;
   }
 
-  .oneday .app .src {
+  .oneday .app .src,
+  .oneday .ext-links .src {
     color: var(--muted);
     border-bottom: 1px solid var(--rule);
   }
 
-  .oneday .app .src:hover {
+  .oneday .app .src:hover,
+  .oneday .ext-links .src:hover {
     color: var(--fg);
     border-color: var(--fg);
+  }
+
+  /* Winding Down: Browser Extension Showcase */
+  .oneday .ext-card {
+    margin-top: 30px;
+    background: var(--card);
+    border: 1px solid var(--rule);
+    border-radius: 20px;
+    padding: 18px;
+    transition: border-color 200ms ease;
+  }
+
+  .oneday .ext-card:hover {
+    border-color: var(--rule-hover);
+  }
+
+  .oneday .browser-link {
+    display: block;
+  }
+
+  .oneday .browser-shot {
+    border-radius: 13px;
+    overflow: hidden;
+    background: #14151a;
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.13), 0 28px 54px -22px rgba(0, 0, 0, 0.85);
+    transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+
+  .oneday .browser-shot img {
+    display: block;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 1182 / 657;
+  }
+
+  .oneday .browser-link:hover .browser-shot {
+    transform: translateY(-4px);
+  }
+
+  .oneday .ext-body {
+    padding: 20px 6px 4px;
+  }
+
+  .oneday .ext-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px 18px;
+  }
+
+  .oneday .ext-head h3 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  .oneday .ext-head h3 a:hover {
+    color: var(--accent);
+  }
+
+  .oneday .ext-links {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font: 12.5px var(--font-mono);
+  }
+
+  .oneday .ext-points {
+    margin: 14px 0 0;
+    padding-left: 1.15rem;
+    list-style: disc;
+    display: grid;
+    gap: 6px;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.55;
+  }
+
+  .oneday .ext-points li::marker {
+    color: var(--accent);
+  }
+
+  .oneday .ext-craft {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--rule);
+    font: 11.5px/1.45 var(--font-mono);
+    color: var(--faint);
   }
 
   /* Contact */
@@ -1534,12 +1710,21 @@ const caseStudiesJson = JSON.stringify(caseStudiesById).replace(/</g, '\\u003c')
     }
 
     .oneday .apps {
-      gap: 42px;
+      gap: 16px;
     }
 
-    .oneday .phone {
-      max-width: 270px;
-      margin: 0 auto;
+    .oneday .app {
+      grid-template-columns: 132px minmax(0, 1fr);
+      gap: 16px;
+      padding: 16px;
+    }
+
+    .oneday .ext-card {
+      padding: 14px;
+    }
+
+    .oneday .ext-body {
+      padding: 16px 2px 2px;
     }
 
     .oneday .intro {
@@ -1583,6 +1768,18 @@ const caseStudiesJson = JSON.stringify(caseStudiesById).replace(/</g, '\\u003c')
 
     .case-shell {
       padding: 20px;
+    }
+  }
+
+  @media (max-width: 480px) {
+    .oneday .app {
+      grid-template-columns: 1fr;
+      gap: 14px;
+    }
+
+    .oneday .phone {
+      max-width: 210px;
+      margin: 0 auto;
     }
   }
 </style>

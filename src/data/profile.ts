@@ -2,6 +2,8 @@ import type { ImageMetadata } from 'astro';
 import tfmScoreShot from '../assets/apps/tfm-score.webp';
 import dumbCharadesShot from '../assets/apps/dumb-charades.webp';
 import judgementShot from '../assets/apps/judgement.webp';
+import phase10Shot from '../assets/apps/phase10.webp';
+import animeFillerSkipperShot from '../assets/apps/anime-filler-skipper.webp';
 
 export interface LiveApp {
   title: string;
@@ -11,6 +13,18 @@ export interface LiveApp {
   displayHost: string;
   repoUrl: string;
   shot: ImageMetadata;
+}
+
+export interface BrowserTool {
+  title: string;
+  description: string;
+  highlights: string[];
+  craft: string;
+  releaseUrl: string;
+  releaseLabel: string;
+  repoUrl: string;
+  shot: ImageMetadata;
+  shotAlt: string;
 }
 
 export interface PublishedWritingItem {
@@ -101,4 +115,32 @@ export const LIVE_APPS: LiveApp[] = [
     repoUrl: 'https://github.com/ayush987goyal/judgement-score-taker',
     shot: judgementShot,
   },
+  {
+    title: 'Phase 10 Score Taker',
+    description:
+      'Zero-login scorekeeper and card calculator for Phase 10 and Phase 10 Flip!—with Quick Tap hand math, phase guides, and official tiebreakers.',
+    craft: 'Offline PWA · Classic & Flip! rules · Quick Tap math',
+    url: 'https://phase10-score-taker.vercel.app',
+    displayHost: 'phase10',
+    repoUrl: 'https://github.com/ayush987goyal/phase10-score-taker',
+    shot: phase10Shot,
+  },
 ];
+
+export const ANIME_FILLER_SKIPPER: BrowserTool = {
+  title: 'Anime Filler Skipper',
+  description:
+    'Passively observes Crunchyroll session metadata to jump over pure filler blocks in a single redirect—while keeping Manga Canon, Mixed Canon/Filler, and Anime Canon intact, with a one-click “Watch anyway” toast.',
+  highlights: [
+    '1-hop skip via MV3 MAIN-world passive CMS observation (no stepping through 77 episodes one page load at a time)',
+    'Cross-checks episode titles & air dates so multi-season numbering resets never misfire',
+    'Zero backend: weekly GitHub Actions refresh static JSON cached locally with a bundled offline fallback',
+  ],
+  craft: 'Chrome & Firefox MV3 · Tampermonkey · 18 shows · Zero backend',
+  releaseUrl: 'https://github.com/ayush987goyal/anime-filler-skipper/releases/latest',
+  releaseLabel: 'Download v0.2.0',
+  repoUrl: 'https://github.com/ayush987goyal/anime-filler-skipper',
+  shot: animeFillerSkipperShot,
+  shotAlt:
+    'Crunchyroll browser window showing Anime Filler Skipper jumping Naruto from Ep 143 to Ep 220 in one hop with a Mixed Canon badge and Watch Ep 143 anyway toast',
+};
