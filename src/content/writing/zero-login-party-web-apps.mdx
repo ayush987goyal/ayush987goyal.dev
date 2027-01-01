@@ -10,7 +10,7 @@ When friends come over for game night, nobody wants to download an app from the 
 
 The problem is that mobile browsers are quietly hostile to the exact things tabletop apps need. Screens dim halfway through a two-minute charades round. iOS Safari ignores `navigator.vibrate()`. Passing a phone across a couch guarantees someone will trigger pull-to-refresh mid-turn. And if you play on a flight or in a basement with spotty Wi-Fi, a standard Next.js app turns into a blank error screen.
 
-While building [Play Dumb Charades](https://playdumbcharades.vercel.app) ([source](https://github.com/ayush987goyal/dumb-charades-app)) and [Judgement Score Taker](https://v0-judgement-score-taker.vercel.app) ([source](https://github.com/ayush987goyal/judgement-score-taker)), I ran into each of these failure modes on real game nights. Here are the four browser-level patterns that made the biggest difference.
+While building [Play Dumb Charades](https://charades.playboxapps.com) ([source](https://github.com/ayush987goyal/dumb-charades-app)) and [Judgement Score Taker](https://judgement.playboxapps.com) ([source](https://github.com/ayush987goyal/judgement-score-taker)), I ran into each of these failure modes on real game nights. Here are the four browser-level patterns that made the biggest difference.
 
 ## 1. Cross-platform haptics (including iOS Safari's Taptic Engine)
 

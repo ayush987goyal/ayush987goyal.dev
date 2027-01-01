@@ -90,8 +90,8 @@ export const LIVE_APPS: LiveApp[] = [
     description:
       'Mobile-first end-game VP scorer handling TR, milestones, awards, greenery & city adjacency.',
     craft: 'Offline-ready · Expansions & hex adjacency',
-    url: 'https://tfm-score.vercel.app',
-    displayHost: 'tfm-score',
+    url: 'https://tfm.playboxapps.com',
+    displayHost: 'tfm.playboxapps.com',
     repoUrl: 'https://github.com/ayush987goyal/terraforming-mars-score-calculator',
     shot: tfmScoreShot,
   },
@@ -100,8 +100,8 @@ export const LIVE_APPS: LiveApp[] = [
     description:
       'The whole game on one phone: play in teams or solo, draw a movie from Bollywood, Hollywood, South Indian or world cinema, and act it out against the clock.',
     craft: 'Offline PWA · 1,120 movies · iOS haptics · Wake Lock',
-    url: 'https://playdumbcharades.vercel.app',
-    displayHost: 'playdumbcharades',
+    url: 'https://charades.playboxapps.com',
+    displayHost: 'charades.playboxapps.com',
     repoUrl: 'https://github.com/ayush987goyal/dumb-charades-app',
     shot: dumbCharadesShot,
   },
@@ -110,8 +110,8 @@ export const LIVE_APPS: LiveApp[] = [
     description:
       'Zero-login bid-and-trick scorekeeper with hook-rule validation, round recap charts, and saved player rosters.',
     craft: 'Offline PWA · Session resume · Score progression chart',
-    url: 'https://v0-judgement-score-taker.vercel.app',
-    displayHost: 'judgement',
+    url: 'https://judgement.playboxapps.com',
+    displayHost: 'judgement.playboxapps.com',
     repoUrl: 'https://github.com/ayush987goyal/judgement-score-taker',
     shot: judgementShot,
   },
@@ -120,8 +120,8 @@ export const LIVE_APPS: LiveApp[] = [
     description:
       'Zero-login scorekeeper and card calculator for Phase 10 and Phase 10 Flip!—with Quick Tap hand math, phase guides, and official tiebreakers.',
     craft: 'Offline PWA · Classic & Flip! rules · Quick Tap math',
-    url: 'https://phase10-score-taker.vercel.app',
-    displayHost: 'phase10',
+    url: 'https://phase10.playboxapps.com',
+    displayHost: 'phase10.playboxapps.com',
     repoUrl: 'https://github.com/ayush987goyal/phase10-score-taker',
     shot: phase10Shot,
   },
