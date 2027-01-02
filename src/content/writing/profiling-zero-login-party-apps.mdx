@@ -1,0 +1,83 @@
+---
+title: "What broke when I profiled my zero-login party web apps"
+description: "A follow-up to building offline game-night PWAs: replacing Howler with a singleton Web Audio engine, surviving Lie-Fi Service Worker hangs, gating iOS switch haptics, and cutting localStorage write amplification by 98×."
+publishedAt: 2027-01-02T08:00:00Z
+draft: false
+tags: ["web", "pwa", "performance", "mobile"]
+---
+
+A few weeks ago I wrote about [making zero-login party web apps feel native](/writing/zero-login-party-web-apps)—iOS Safari switch haptics, Screen Wake Lock, byte-range offline audio, and accidental-refresh persistence. Since then I expanded the suite to four apps unified at [playboxapps.com](https://playboxapps.com) (adding [Phase 10 Score Taker](https://phase10.playboxapps.com) alongside [Play Dumb Charades](https://charades.playboxapps.com), [Judgement Score Taker](https://judgement.playboxapps.com), and [Terraforming Mars Score Calculator](https://tfm.playboxapps.com)).
+
+Before shipping the new domain, I ran a systematic performance pass over [dumb-charades-app](https://github.com/ayush987goyal/dumb-charades-app) (PRs `#35`–`#41`) under 6× CPU throttling, Slow 3G, and simulated "Lie-Fi" (connected Wi-Fi that never answers). Several of the exact patterns I was proudest of in v1 turned out to have real production failure modes. Here is what broke—and what replaced it.
+
+## 1. `use-sound` / Howler leaked nodes every turn—so I replaced it with 156 lines of Web Audio
+
+We only play two short fire-and-forget MP3 cues: `/warning.mp3` at 10 seconds and `/finish.mp3` at the buzzer. Using `use-sound` (which wraps `howler.js`) felt convenient until we profiled repeated turns:
+
+- Mounting the active-round screen created fresh `Howl` + `GainNode` + React Fiber allocations every turn without freeing the old audio graph.
+- Initializing `AudioContext` on Setup blocked the main thread for **101–182 ms** and forced the Service Worker to pre-warm a **36.4 KB** Howler chunk.
+
+In PR `#38`, I deleted `use-sound` and `howler` entirely and wrote a singleton Web Audio module (`lib/sound.ts`) that lazily creates one `AudioContext`, fetches and decodes each MP3 once into an in-memory `Map<SoundUrl, AudioBuffer>`, disconnects each `AudioBufferSourceNode` in `onended`, and falls back to `HTMLAudioElement` if Web Audio is unavailable:
+
+```ts
+function playBuffer(ctx: AudioContext, buffer: AudioBuffer): void {
+  resumeContext(ctx)
+  const source = ctx.createBufferSource()
+  source.buffer = buffer
+  source.connect(ctx.destination)
+  source.onended = () => {
+    source.onended = null
+    try { source.disconnect() } catch {}
+  }
+  source.start(0)
+}
+```
+
+Result: **−36.4 KB** of JS, **0 ms** Setup `AudioContext` block, **1.63×** lower Slow 3G + 6× CPU Total Blocking Time, and zero per-turn audio leaks.
+
+## 2. Network-First Service Workers hang forever on "Lie-Fi"
+
+In v1, our Service Worker used plain Network-First for HTML navigations so Vercel deploys stayed fresh. That works cleanly when you're online *or* in airplane mode—and fails miserably in the real game-night scenario: a living room or train with 1 bar of dead LTE where `fetch()` neither succeeds nor errors for 30+ seconds.
+
+In `public/sw.js` (v3, PR `#37`), whenever a cached page already exists, `handleNavigation()` races `fetch()` against a **1,500 ms `AbortController` timeout**:
+
+```js
+const controller = new AbortController()
+const networkPromise = fetch(request, { signal: controller.signal, redirect: "manual" })
+const timeoutPromise = new Promise((_, reject) => {
+  timeoutId = setTimeout(() => {
+    controller.abort()
+    reject(new Error("Navigation network timeout"))
+  }, NAVIGATION_TIMEOUT_MS)
+})
+return Promise.race([networkPromise, timeoutPromise])
+```
+
+We also switched precached audio and icons from Stale-While-Revalidate to **versioned Cache-First** (with `blob.slice()` instead of buffering full `ArrayBuffer`s on iOS `Range: bytes=...` requests). On Lie-Fi, navigation recovery became **8.5×+ faster**, audio range requests became **343×+ faster**, and repeat-visit wire bytes dropped **82%** (`7.7×` fewer requests).
+
+## 3. The iOS switch haptic trick was firing on Android, Desktop, and timer ticks
+
+The hidden `<input type="checkbox" switch>` trick from Part 1 is great on iOS 17.4+ Safari—where `navigator.vibrate()` doesn't exist. What I missed in v1:
+
+- On desktop browsers (where `navigator.vibrate` is undefined or returns `false`), every single button tap fell through and **programmatically clicked a hidden checkbox** and bounced DOM focus!
+- Even on iOS, calling `label.click()` from the non-gesture 10-second warning timer *cannot* activate the Taptic Engine anyway—WebKit requires user activation—so it only stole focus and triggered style/event work for nothing.
+
+Gating the hidden switch strictly to `!vibrateSupported && userGesture && isIOSSafariOrWebKit()` in `lib/haptics.ts` (PR `#36`)—and guarding the diagnostic log behind dev/opt-in so production never grows an unbounded array on `window`—made tap JS **9.9×–18.9× faster** on Android and Desktop with **15.5×–21.5× faster `EventDispatch`** and zero focus steals during countdown ticks.
+
+## 4. `width` animations and monolithic `localStorage` writes on every tap
+
+Two hot-path mistakes showed up the moment we recorded a 60-second active turn under 6× CPU throttling:
+
+- **Animating the countdown bar via `width: ${pct}%`:** updating CSS `width` forced layout and paint on every tick. Switching `components/game-play.tsx` (PR `#35`) to `transform: scaleX(...)` with `origin-left will-change-transform` plus a drift-corrected 1 Hz timer cut active-round CPU **6×–9.6×** and eliminated **45×–60×** layouts and paints.
+- **Re-serializing the entire session on every tap:** previously, tapping "Got It" or "Skip" serialized the whole match history plus active turn into one `localStorage` JSON blob on every card draw. Splitting `charades_active_turn_v2` out from `charades_active_session_v2`, debouncing results-screen toggles, pre-shuffling an `O(1)` movie deck, and adding a `QuotaExceededError` backoff guard in `lib/storage.ts` (PR `#39`) cut per-tap write amplification **16×–98×** and made card draws **149×–1,349× faster**.
+
+## 5. Returning-user CLS and 495-row movie catalogs
+
+Finally, two subtle UX bugs hit returning players and SEO pages:
+
+- **Returning-user CLS (`0.1575 → 0.0000`):** rendering the "Resume Game" banner client-side after hydration pushed Setup down by a full card height. Reserving stable layout and deferring dialogs + monospace fonts (plus replacing `tailwind-merge` with a tiny zero-init conflict resolver in PR `#41`) cut cold JS by **103 KB**, dropped Slow 3G load time by **1.25–1.62 s**, and eliminated returning-user layout shift.
+- **Large catalog INP:** rendering all 495 Bollywood titles at once on `/movies/bollywood` gave 6× CPU mobile INP of **408–536 ms** (Poor). Paginating `MovieListExplorer` and deferring filter work with React transitions (PR `#40`) shrank HTML by **68%**, cut DOM nodes **5.7×**, and moved INP cleanly into Good (**104–160 ms**).
+
+---
+
+The same zero-login, offline-first baseline now powers all four apps at [playboxapps.com](https://playboxapps.com)—including the new [Phase 10 & Phase 10 Flip! Score Taker](https://phase10.playboxapps.com) ([source](https://github.com/ayush987goyal/phase10-score-taker)). Every optimization above is open source in [`ayush987goyal/dumb-charades-app`](https://github.com/ayush987goyal/dumb-charades-app).

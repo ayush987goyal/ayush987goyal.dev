@@ -1,0 +1,93 @@
+---
+title: "Building a 1-hop MV3 anime filler skipper with zero backend"
+description: "How I built a Chrome and Firefox MV3 extension plus Tampermonkey userscript that jumps 77-episode filler blocks in a single redirect using MAIN-world passive observation, MessageChannel IPC, and an SWR IndexedDB cache."
+publishedAt: 2027-01-02T10:00:00Z
+draft: false
+tags: ["browser-extensions", "mv3", "performance", "open-source"]
+---
+
+If you watch classic shōnen anime on Crunchyroll—*Naruto*, *Bleach*, *One Piece*—sooner or later you hit a wall of pure filler. *Naruto* alone has a 77-episode stretch between Ep 143 and Ep 220. Most filler-skipper extensions handle it by clicking the DOM **Next Episode** button over and over, forcing 77 full player loads in a row—or by shipping a hosted backend you have to maintain forever.
+
+I wanted [Anime Filler Skipper](https://github.com/ayush987goyal/anime-filler-skipper) (`v0.2.0`) to jump from Ep 143 straight to Ep 220 in **one redirect**, keep **Manga Canon**, **Mixed Canon/Filler**, and **Anime Canon** intact, run from one zero-dependency codebase across **Chrome MV3**, **Firefox MV3**, and **Tampermonkey**, and require **zero backend**.
+
+Getting that reliable—and fast under real browser profiling—turned into a surprisingly deep set of browser-extension engineering lessons.
+
+## 1. Passive `world: "MAIN"` observation + `MessageChannel` IPC
+
+To jump 77 episodes ahead in one hop, you need the destination episode's Crunchyroll watch ID—which only exists in Crunchyroll's same-origin CMS responses, never in the current page's DOM.
+
+In Manifest V3, you don't need `unsafeWindow` hacks to observe page network traffic. A tiny script registered with `"world": "MAIN"` at `document_start` passively observes Crunchyroll's same-origin Bearer header and episode CMS responses, without ever modifying a request.
+
+The first version, though, had two ugly performance traps that only showed up under Chromium tracing:
+
+1. **Over-broad CMS interception:** matching every `/content/v2/cms/` fetch meant cloning and JSON-parsing 7.65 MB `/discover` and `/home_feed` blobs and retaining them in memory.
+2. **`window.postMessage` deserialization tax:** listening on `window` in the isolated content script forced Blink to lazily deserialize every unrelated same-origin `window.postMessage` sent by Crunchyroll's own player across V8 worlds, just to inspect `event.data.source` and throw it away.
+
+The fix in `src/adapters/crunchyroll/main-world.js` restricts interception strictly to episode endpoints, projects each episode down to 11 scalar fields inside the MAIN world, and upgrades the initial handshake to a private **`MessageChannel` `MessagePort`** before removing `window`'s message listener in both worlds:
+
+```js
+function onHandshakeMessage(event) {
+  if (event.origin !== window.location.origin) return;
+  const msg = event.data;
+  if (!msg || msg.source !== ISO_SOURCE || msg.type !== 'handshake') return;
+
+  const port = event.ports && event.ports[0];
+  if (port) isolatedPort = port;
+  handshakeDone = true;
+  window.removeEventListener('message', onHandshakeMessage);
+
+  // Replay bounded pre-handshake records, then clear the buffer
+  for (let i = 0; i < preHandshakeCms.length; i++) {
+    const entry = preHandshakeCms[i];
+    postToIsolated({ type: 'cms', url: entry.url, data: { data: entry.episodes } });
+  }
+  preHandshakeCms.length = 0;
+}
+```
+
+We also had to guard `XMLHttpRequest.prototype.setRequestHeader` with a same-origin `WeakSet` so third-party telemetry XHRs couldn't clobber Crunchyroll's Bearer token—and pass an unpatched `fetch` closure into the userscript bundle so our own CMS lookups didn't recursively intercept themselves.
+
+In real Chromium benchmarks, projecting in MAIN world and switching to `MessageChannel` cut `/discover` script duration by **50×** (`156.9 ms → 3.1 ms` at 4× CPU), cut retained heap by **111×**, shrank pre-handshake replay payloads **592×** (`8,998 KB → 15.2 KB`), and made unrelated same-origin `postMessage` storms **1,053×–7,730× faster**.
+
+## 2. Never trust season-relative episode numbers blindly
+
+Crunchyroll mixes two numbering schemes across shows: some series use continuous numbering (*Naruto* Ep 143), while others reset to `S2 E1` at season boundaries. Jumping blindly on `episode_number` will happily skip canon episodes on multi-season shows.
+
+Instead, the adapter resolves a show by immutable Crunchyroll `series_id` first (`O(1)` lookup in `mappings/crunchyroll.json`, immune to localized titles), computes the absolute episode number, and cross-checks **episode title and air date** against per-show data before auto-skipping.
+
+While profiling long-running reset shows (*One Piece*, 1,168 episodes across 10 seasons), we caught a nasty algorithmic bug in `findTargetEpisodeInSeasons()`: checking every candidate episode inside a nested loop over seasons was **`O(E²)`**—producing up to an **8.4-second main-thread freeze at 1× CPU (59.9 seconds at 6× CPU)** right when a filler skip triggered. Replacing it with a `WeakMap`-memoized index made both target lookup and show resolution **`O(1)`**.
+
+## 3. Killing the 17-season CMS waterfall (and SPA hijack races)
+
+On a 17-season show like *Naruto Shippuden*, eagerly fetching every season sequentially to map episodes meant **39–40 serial CMS requests** across a single skip—taking **6.9 seconds** at 150 ms RTT (and **12.9 seconds** at 300 ms RTT), twice over because `window.location.replace()` wiped the in-memory cache on landing.
+
+Four changes brought that down by an order of magnitude:
+
+- **Lazy season loading:** on verified or Season-1 canon episodes, skip season fetches completely (**0 season requests** instead of 19).
+- **Current-season-first + bounded parallel fan-out:** pause the filler video immediately, check `currentSeasonId` first (1 request covers most intra-season skips), and only fetch remaining seasons at concurrency 6 when a skip crosses a season boundary.
+- **Compact `sessionStorage` survival:** persist a trimmed season layout under `afs_cr_seasons_v1` (capped at 3 series, 30-minute TTL, quota-safe eviction) so the destination page after `window.location.replace()` does zero duplicate season fetches.
+- **Timeouts + generation tokens:** every CMS fetch uses an 8-second `AbortController` timeout and an incrementing `evalGeneration` token—so a stalled request can never deadlock evaluation, and a slow in-flight filler check can never hijack the user after they SPA-navigate to a canon episode.
+
+On *Naruto Shippuden* at 150 ms RTT, an intra-season 1-hop skip dropped from **6,918 ms / 39 requests** to **949 ms / 3 requests** (**7.3× faster, −92.3% requests**).
+
+## 4. Zero-backend data with SWR + background IndexedDB
+
+Instead of running an API server, a weekly GitHub Actions workflow politely crawls AnimeFillerList honoring `robots.txt` `Crawl-delay`, runs a regression check (`scraper/check-regression.js`), and commits static JSON to the repo—served via jsDelivr CDN in two tiers:
+
+- `data/index.json` (~13–25 KB) + `mappings/crunchyroll.json` (~2 KB), also bundled inside the extension as an instant offline fallback.
+- `data/shows/<slug>.json` (~5–180 KB), lazy-loaded per show only when you actually watch it.
+
+Originally, all cached JSON lived in `chrome.storage.local`. That works fine for one tab and quietly falls apart at scale: Chrome caps `chrome.storage.local` at 10 MB and fires `chrome.storage.onChanged` across *every* open tab on every write (`O(N²)` broadcast storms).
+
+In `v0.2.0`, `src/core/data-client.js` serves **Stale-While-Revalidate (SWR)** from a zero-dependency **IndexedDB** store managed in the background worker, with cross-tab in-flight fetch deduplication, 404 negative caching with 15-minute backoff, and a 25-show LRU cap. Opening a cold episode returns instantly from the cached or bundled snapshot and refreshes silently in the background.
+
+## 5. Treating `MutationObserver` and MV3 Service Workers as hot paths
+
+Two last quirks are easy to miss until you leave an extension running on a real streaming SPA:
+
+- **MutationObserver debounce starvation:** a streaming player mutates DOM subtitles and progress bars at 60 Hz. A plain trailing debounce can starve forever during playback—and leaving an observer attached after an episode is already evaluated burns CPU for the entire 24-minute runtime. Switching to a `maxWait` scheduler that disconnects off `/watch/*` and stops once evaluated (plus guarding `episode_number: null` OVAs/specials against retry loops) stopped the background churn cold.
+- **Idle MV3 Service Worker wakeups:** registering global `tabs.onRemoved` listeners or messaging the background script from every non-watch Crunchyroll tab wakes the MV3 Service Worker constantly. Deferring `content.js` to `document_idle`, lazy-parsing bundled JSON, and only waking the worker when an actual `/watch/*` tab needs data keeps the extension invisible everywhere else.
+
+---
+
+The entire codebase—Chrome MV3, Firefox MV3 (142+), Tampermonkey `.user.js`, weekly scraper, unit tests, and Playwright E2E tests—is open source at [`ayush987goyal/anime-filler-skipper`](https://github.com/ayush987goyal/anime-filler-skipper).
