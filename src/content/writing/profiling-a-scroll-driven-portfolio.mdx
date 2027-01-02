@@ -1,0 +1,98 @@
+---
+title: "How I got a scroll-driven portfolio to 50+ FPS and 100 Lighthouse"
+description: "Fixing GPU sky crossfades, Vite's sneaky base64 Cyrillic font inlining, cold ICU timezone stalls, Tailwind v4 overhead, and modal INP on the very site you're reading."
+publishedAt: 2027-01-02T09:00:00Z
+draft: false
+tags: ["web-performance", "astro", "css", "core-web-vitals"]
+---
+
+A static Astro site shouldn't be slow. Yet when I put the "One day in Bengaluru" homepage of [`ayush987goyal.dev`](https://github.com/ayush987goyal/ayush987goyal.dev) under a 4×–6× CPU throttle and Slow 3G in Chromium DevTools, it had real, measurable problems: **13.6 FPS** scrolling through the day → sunset → night transition, **0.210 CLS** on essay pages (pulling Mobile Lighthouse down to **85**), **818.9 KB** of built font files, and a **272 ms** delay opening the Work case-study `<dialog>`.
+
+Over six focused PRs (`#5`–`#10`), I profiled each bottleneck from first principles without changing the visual design. Here are the five fixes that mattered most—several of which surprised me.
+
+## 1. Moving the day → sunset → night sky onto the GPU compositor
+
+The homepage transitions continuously from Bengaluru morning (`#f6f3ec`) through warm sunset into night (`#0e1220`) as you scroll. Originally, the scroll handler computed an interpolated RGB color and mutated `--bg`, `--fg`, and `--accent` on `document.body` every frame, while dozens of elements referenced `color-mix()` derived from those variables and carried active CSS `transition` rules.
+
+That was worst-case work for Blink: **every scroll frame invalidated styles across the entire document** and triggered full-page repaints. Worse, under `prefers-reduced-motion: reduce`, FPS dropped to **8.3 FPS** with **14.1 seconds** of `RecalculateStyle` during a single scroll pass.
+
+The fix in PR `#10` split continuous sky color from discrete foreground palettes:
+
+- **Two stacked compositor layers (`.sky-a` and `.sky-b`):** instead of mutating `body`'s background color on every frame, we only set `skyA` and `skyB` colors when crossing a time-of-day stop, and animate `skyB.style.opacity` (`0 → 1`)—pure GPU compositing with zero style cascade.
+- **Three discrete theme phases (`day`, `sunset`, `night`):** `root.dataset.phase` only flips twice across the entire page, and briefly applies a `.phase-snap` class until scroll idles so 68 elements don't launch overlapping transitions mid-scroll.
+- **Cached section geometry:** `offsetTop` and `scrollHeight` are measured once in `measureLayout()` (and refreshed only on `resize`, `document.fonts.ready`, or toggling the WCA personal-bests `<details>`), so the scroll loop reads zero layout properties.
+
+```ts
+if (i !== prevStopIdx) {
+  prevStopIdx = i;
+  if (skyA) skyA.style.backgroundColor = BG_STOPS[i][1];
+  if (skyB) skyB.style.backgroundColor = BG_STOPS[i + 1][1];
+}
+
+const tStr = t.toFixed(4);
+if (tStr !== prevT) {
+  prevT = tStr;
+  if (skyB) skyB.style.opacity = tStr;
+  if (topSkyB) topSkyB.style.opacity = tStr;
+}
+```
+
+Throttled scroll FPS jumped **3.1×–6.1×** (`13.6 → 50.1 FPS` desktop 4×, `15.9 → 51.1 FPS` mobile 4×, `8.3 → 50.5 FPS` in reduced motion), `RecalculateStyle` dropped **11×–42.6×**, and sticky-header avatar repaints dropped **28.5×** (`57 → 2`)—with under 0.28% pixel diff across the entire transition.
+
+## 2. Subsetting fonts—and catching Vite base64-inlining Cyrillic into CSS
+
+Looking at the network waterfall, `@fontsource-variable/*` was shipping **18 `.woff2` files** (`818.9 KB` built; `368.8 KB` cold transfer = **91.5%** of the page) covering Cyrillic, Greek, Vietnamese, and Latin-Extended—none of which appear on the site—plus two heavy 2-axis `opsz` Newsreader files (`278.9 KB` alone).
+
+The sneakiest bug, though, was hidden inside our compiled stylesheet: Vite's default 4 KB `assetsInlineLimit` saw `jetbrains-mono-cyrillic-ext.woff2` (~2.7 KB) and **base64-inlined a Cyrillic font straight into the render-blocking CSS** on every page.
+
+Two small changes in PR `#5` fixed both:
+
+1. Added a reproducible Python subsetting script (`scripts/subset-fonts.py`) emitting Latin + Latin-1 Supplement + typographic punctuation/arrows `.woff2` faces (`kern,liga,tnum`), shrinking built font weight by **86.2%** (`818.9 KB → 113.4 KB`).
+2. Explicitly blocked `.woff2` inlining in `astro.config.mjs`:
+
+```js
+vite: {
+  build: {
+    assetsInlineLimit: (filePath) => (filePath.endsWith('.woff2') ? false : undefined),
+  },
+},
+```
+
+Paired with preloading the LCP faces and metric-matched fallbacks, Fast 4G FOUT dropped **87%–97%** (`1,854 ms → 55 ms` on mobile) and essay-page CLS dropped from **`0.210 → 0.000`**, lifting Mobile Lighthouse from **85 → 100**.
+
+## 3. Deleting Tailwind v4 and inlining critical CSS
+
+When I audited the generated CSS bundle in PR `#9`, Tailwind v4 was emitting **9.3 KB of dead CSS** plus **29 `@property --tw-*` rules** solely to power five `flex` / `w-full` utility classes across the entire site.
+
+Replacing those five utilities with plain CSS, scoping `.prose-article` rules exclusively to essay pages, and enabling Astro's `build.inlineStylesheets: 'always'` + hover prefetching eliminated **100% of external render-blocking stylesheets** (`2 → 0` on `/`). Under Slow 3G, FCP and LCP dropped by **700–796 ms (−42% to −47%)** with `0.0000%` visual diff across 39 captures.
+
+## 4. Cold ICU timezone stalls and startup forced layout
+
+Every page footer displays the live time in Bengaluru, and the homepage marks the current IST hour on the left-rail commit histogram. Originally both called `Intl.DateTimeFormat` / `toLocaleTimeString` with `timeZone: 'Asia/Kolkata'`.
+
+In a fresh browser process, the very first `Asia/Kolkata` formatting call synchronously loads ICU timezone tables on the main thread—costing **31–42 ms at 1× CPU** and **148–235 ms at 6× CPU** on every cold visit.
+
+India Standard Time has had zero daylight saving time since 1945. Replacing `Intl` with fixed `UTC+05:30` offset arithmetic (`+19_800_000 ms`) in `src/components/SiteFooter.astro` and `src/pages/index.astro` deleted the entire cold ICU stall:
+
+```ts
+const IST_OFFSET_MS = 19_800_000;
+const d = new Date(Date.now() + IST_OFFSET_MS);
+const hh = String(d.getUTCHours()).padStart(2, '0');
+const mm = String(d.getUTCMinutes()).padStart(2, '0');
+```
+
+In the same PR (`#6`), deferring the 90 night-sky `<i>` star nodes until the user actually scrolls near dusk (`h > 17.5`) removed a **179 ms** parse-time forced synchronous layout, converting `define:vars` inline scripts into minified `/_astro/*.js` bundles shrank inline JS by **95%**, and replacing `@vercel/analytics/astro` with a post-`load` injector prevented a stalled analytics script from blocking `window.load` by over 5 seconds.
+
+## 5. Cutting INP on modals, command palette, and commit hover
+
+Even on a mostly static site, interactive islands can tank Interaction to Next Paint (INP) if you're careless with DOM churn and `backdrop-filter`:
+
+- **CommandPalette (`⌘K`) DOM thrashing:** moving the selection arrow previously re-rendered the entire option list (`+170 / -170` nodes and 10 forced layouts per sweep). Keeping the rendered buttons in an array and toggling `.active` + `aria-selected` in place brought keyboard/hover DOM churn to **zero**.
+- **Work Case Study `<dialog>` backdrop blur:** replacing `backdrop-filter: blur(6px)` with a translucent scrim and caching the rendered case ID sped up modal open **2.8×** (`272 ms → 96 ms`, **5.4× lower presentation delay**).
+- **Layout containment + event delegation:** adding `contain: strict` to `#railTip` and delegating listeners on the commit histogram and WCA medal strip eliminated **100% of full-document layouts** during histogram hover (`37 → 0`) and cut page `JSEventListeners` by **79.7%** (`118 → 24`).
+
+Finally, migrating runtime screenshots to `astro:assets` responsive WebP `srcset`/`sizes` (PR `#7`) cut full-page image transfer by **44%–74%** and saved **1.43 seconds** loading `#builds` on Slow 3G.
+
+---
+
+None of these wins required a framework rewrite or a visual compromise—just opening DevTools under 6× CPU + Slow 3G and deleting every millisecond the browser didn't actually need to spend. Everything is open source in [`ayush987goyal/ayush987goyal.dev`](https://github.com/ayush987goyal/ayush987goyal.dev).

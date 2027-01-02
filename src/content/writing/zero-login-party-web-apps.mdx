@@ -50,8 +50,8 @@ The fastest way to regret adding a Service Worker to a Vercel-hosted Next.js app
 Instead, both apps split caching into three lanes in `public/sw.js`:
 
 1. **HTML navigations → Network-First.** Online users always get the latest deployment and silently refresh the cached shell; offline requests (or `5xx` gateway errors, never `4xx`) fall back to the cached page.
-2. **`/_next/static/*` → unversioned Cache-First with bounded pruning.** Because Next.js content-hashes every JS, CSS, and font chunk, we never want a cache-version bump to evict lazy chunks needed by an already-open tab. On visit #1, a lightweight client registrar watches `PerformanceObserver` resource entries (plus pre-warms `use-sound`'s lazy `howler` chunk) and posts their URLs to the worker via `CACHE_URLS`, capped at 80 entries with LRU-style refresh.
-3. **Icons, manifest, and sound effects → Precached + Stale-While-Revalidate.**
+2. **`/_next/static/*` → unversioned Cache-First with bounded pruning.** Because Next.js content-hashes every JS, CSS, and font chunk, we never want a cache-version bump to evict lazy chunks needed by an already-open tab. On visit #1, a lightweight client registrar watches `PerformanceObserver` resource entries and posts their URLs to the worker via `CACHE_URLS`, capped at 80 entries with LRU-style refresh.
+3. **Icons, manifest, and sound effects → Precached + Cache-First** (originally Stale-While-Revalidate; updated in v3 along with a 1.5 s Lie-Fi navigation timeout).
 
 Then came the sneakiest iOS bug: **offline `<audio>` playback failed silently on Safari even when `/warning.mp3` and `/finish.mp3` were sitting right in `ASSETS_CACHE`.**
 
@@ -84,3 +84,5 @@ One UX detail I ended up changing after dogfooding: **never auto-teleport the us
 ---
 
 None of these techniques require a backend, a login screen, or an App Store review—just treating browser APIs with the same edge-case discipline you'd bring to a production system. If you want to poke at the implementations, both [dumb-charades-app](https://github.com/ayush987goyal/dumb-charades-app) and [judgement-score-taker](https://github.com/ayush987goyal/judgement-score-taker) are open source.
+
+*Update (Jan 2027):* Read the follow-up on [what broke when I profiled these apps under 6× CPU throttling and Lie-Fi](/writing/profiling-zero-login-party-apps)—including replacing `use-sound`/Howler with native Web Audio, gating the iOS switch trick, and splitting `localStorage` writes.
